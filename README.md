@@ -1,6 +1,10 @@
-# Another SSH Client
+# Shoji
 
-Android SSH client aimed at Daylight DC-1's greyscale Live Paper display.
+SSH client for Android, tuned for the Daylight DC-1's greyscale Live Paper display. An iOS app is planned in this repo.
+
+A shoji is a Japanese paper screen that lets daylight through.
+
+The Android app lives in [`android/`](android).
 
 ## Features
 
@@ -24,23 +28,24 @@ Requires JDK 17+ and Android SDK (platform 34).
 ```bash
 export JAVA_HOME="/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
 export ANDROID_HOME="$HOME/Library/Android/sdk"
+cd android
 ./gradlew :app:assembleDebug
 ```
 
 APK:
 
 ```text
-app/build/outputs/apk/debug/app-debug.apk
+android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
 ## Sideload on DC-1
 
 ```bash
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
 ## License
 
-Another SSH Client app code is [MIT](LICENSE).
+Shoji app code is [MIT](LICENSE).
 
-Vendored `terminal-emulator` / `terminal-view` modules are **Apache-2.0** (from [termux/termux-app](https://github.com/termux/termux-app), originally Android Terminal Emulator).
+Vendored `android/terminal-emulator` / `android/terminal-view` modules are **Apache-2.0** (from [termux/termux-app](https://github.com/termux/termux-app), originally Android Terminal Emulator).
