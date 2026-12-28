@@ -1,12 +1,12 @@
 # Shoji
 
-SSH client for Android, tuned for the Daylight DC-1's greyscale Live Paper display. An iOS app is planned in this repo.
+SSH client for Android and iOS. The Android app is tuned for the Daylight DC-1's greyscale Live Paper display. The iOS app is just getting started.
 
 A shoji is a Japanese paper screen that lets daylight through.
 
-The Android app lives in [`android/`](android).
+The Android app lives in [`android/`](android), and the iPhone and iPad app in [`ios/`](ios).
 
-## Features
+## Android features
 
 - Multiple concurrent sessions
 - Checks each server's identity: asks the first time you connect, and warns you if it changes
@@ -22,7 +22,15 @@ The Android app lives in [`android/`](android).
 - Extra-keys bar for Esc / Tab / Ctrl / Alt / arrows (shown with the soft keyboard)
 - Pinch-to-zoom font size
 
-## Build
+## iOS features
+
+- Sign in with a password, or with a key that never leaves the device and is unlocked with Face ID, Touch ID or the passcode
+- Checks each server's identity: asks the first time you connect, and warns you if it changes
+- Follows light and dark mode
+
+Servers need an Ed25519 or ECDSA host key and AES-GCM encryption, which any OpenSSH from the last ten years has.
+
+## Build for Android
 
 Requires JDK 17+ and Android SDK (platform 34).
 
@@ -39,14 +47,29 @@ APK:
 android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-## Sideload on DC-1
+### Sideload on DC-1
 
 ```bash
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
+## Build for iOS
+
+Requires Xcode 27 and [XcodeGen](https://github.com/yonaskolb/XcodeGen). The app runs on iOS 26 or later.
+
+```bash
+cd ios
+cp Config/Local.xcconfig.example Config/Local.xcconfig  # then add your signing team
+make project
+open Shoji.xcodeproj
+```
+
+The first time, Xcode asks to trust `SwiftTermBuildInfoPlugin`, which comes with the terminal library.
+
+`make check` builds the app for the Simulator without launching it.
+
 ## License
 
 Shoji app code is [MIT](LICENSE).
 
-The terminal code in `android/terminal-emulator` and `android/terminal-view` is **Apache-2.0**, from [termux/termux-app](https://github.com/termux/termux-app). See [third-party notices](android/THIRD_PARTY_NOTICES.md) for it, the font and the libraries.
+The terminal code in `android/terminal-emulator` and `android/terminal-view` is **Apache-2.0**, from [termux/termux-app](https://github.com/termux/termux-app). See the third-party notices for [Android](android/THIRD_PARTY_NOTICES.md) and [iOS](ios/THIRD_PARTY_NOTICES.md).

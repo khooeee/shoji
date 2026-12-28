@@ -1,0 +1,4 @@
+// Copy to Local.xcconfig (ignored by git) to run on a device.
+DEVELOPMENT_TEAM = ABCDE12345
+// Only when signing with another Apple team:
+// PRODUCT_BUNDLE_IDENTIFIER = com.yourname.shoji
