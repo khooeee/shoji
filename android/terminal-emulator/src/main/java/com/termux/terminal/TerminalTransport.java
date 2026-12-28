@@ -1,3 +1,4 @@
+// Added by briqt/moke-terminal, not part of termux/termux-app; see android/THIRD_PARTY_NOTICES.md.
 package com.termux.terminal;
 
 /**

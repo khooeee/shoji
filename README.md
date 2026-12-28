@@ -48,4 +48,4 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 
 Shoji app code is [MIT](LICENSE).
 
-Vendored `android/terminal-emulator` / `android/terminal-view` modules are **Apache-2.0** (from [termux/termux-app](https://github.com/termux/termux-app), originally Android Terminal Emulator).
+The terminal code in `android/terminal-emulator` and `android/terminal-view` is **Apache-2.0**, from [termux/termux-app](https://github.com/termux/termux-app). See [third-party notices](android/THIRD_PARTY_NOTICES.md) for it, the font and the libraries.

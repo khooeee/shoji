@@ -1,3 +1,4 @@
+// Modified from termux/termux-app; see android/THIRD_PARTY_NOTICES.md.
 package com.termux.terminal;
 
 import java.util.ArrayList;
