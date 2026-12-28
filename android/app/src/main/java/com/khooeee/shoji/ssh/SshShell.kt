@@ -20,7 +20,7 @@ import net.schmizz.sshj.SSHClient
 import net.schmizz.sshj.connection.channel.direct.Session.Shell
 
 /**
- * A password login and shell on one server, shown in one [TerminalSession].
+ * A login and shell on one server, shown in one [TerminalSession].
  *
  * sshj blocks, so everything runs on [Dispatchers.IO]. Typing and resizing can happen at any time,
  * including while the user decides whether to trust the server, and are passed on once the shell is up.
@@ -29,7 +29,7 @@ class SshShell(
     private val host: String,
     private val port: Int,
     private val username: String,
-    private val password: String,
+    private val login: Login,
     private val openingInput: String,
     private val trust: ServerTrust,
 ) : TerminalTransport {
@@ -64,7 +64,9 @@ class SshShell(
                 // Closing the tab breaks the connection too, but that isn't a problem to report.
                 ensureActive()
                 val what = if (loggedIn) "Connection lost" else "Couldn't connect"
-                session.show("\r\n$what: ${describeConnectionProblem(e, host, port)}\r\n")
+                val allowedLogins = client?.userAuth?.allowedMethods.orEmpty()
+                val why = describeConnectionProblem(e, host, port, login, allowedLogins)
+                session.show("\r\n$what: $why\r\n")
                 failed = true
             }
             close()
@@ -92,7 +94,7 @@ class SshShell(
     private suspend fun run(session: TerminalSession) {
         session.show("Connecting to $host:$port…\r\n")
         val ssh = connect() ?: return
-        ssh.authPassword(username, password)
+        ssh.logIn()
         loggedIn = true
         // Started here because sshj would otherwise send the first one in the middle of the handshake.
         ssh.connection.keepAlive.apply {
@@ -113,7 +115,7 @@ class SshShell(
         }
     }
 
-    /** Connects to a server the user trusts, or returns null if they don't trust it. No password is sent. */
+    /** Connects to a server the user trusts, or returns null if they don't trust it. This doesn't log in. */
     private suspend fun connect(): SSHClient? {
         val address = ServerIdentity.address(host, port)
         while (true) {
@@ -134,6 +136,11 @@ class SshShell(
                 if (!trust.ask(refused)) return null
             }
         }
+    }
+
+    private fun SSHClient.logIn() = when (login) {
+        is Login.Password -> authPassword(username, login.password)
+        Login.DeviceKey -> auth(username, StoredKeyLogin(DeviceKey.loadOrCreate()))
     }
 
     private suspend fun sendTyping(toServer: OutputStream) {

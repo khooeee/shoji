@@ -41,7 +41,7 @@ fun ServerTrustDialog(question: ServerTrust.Question) {
                 } else {
                     Text(
                         "${shown.address} has a different identity than last time. It may have been " +
-                            "reinstalled, or someone may be posing as it. Your password hasn't been sent.",
+                            "reinstalled, or someone may be posing as it. Shoji hasn't signed in.",
                     )
                     Fingerprint("Last time", saved)
                     Fingerprint("Now", shown)

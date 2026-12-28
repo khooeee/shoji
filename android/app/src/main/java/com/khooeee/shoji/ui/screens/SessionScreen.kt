@@ -85,9 +85,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.khooeee.shoji.data.SignIn
 import com.khooeee.shoji.session.OpenSession
 import com.khooeee.shoji.session.PendingOpen
 import com.khooeee.shoji.session.SessionManager
+import com.khooeee.shoji.ssh.Login
 import com.khooeee.shoji.ssh.ServerTrust
 import com.khooeee.shoji.ssh.SshShell
 import com.khooeee.shoji.ssh.openingInput
@@ -226,11 +228,15 @@ fun SessionScreen(
             sessionManager.consumePending()
             isStarting = true
             try {
-                val saved = loadPassword(pending.hostProfileId)
-                if (saved.isNullOrEmpty()) {
+                val login = when (pending.signIn) {
+                    SignIn.Key -> Login.DeviceKey
+                    SignIn.Password ->
+                        loadPassword(pending.hostProfileId)?.takeIf { it.isNotEmpty() }?.let(Login::Password)
+                }
+                if (login == null) {
                     awaitingPasswordFor = pending
                 } else {
-                    startSession(sessionManager, serverTrust, pending, saved, terminalThemeLatest.value)
+                    startSession(sessionManager, serverTrust, pending, login, terminalThemeLatest.value)
                 }
             } finally {
                 isStarting = false
@@ -593,7 +599,8 @@ fun SessionScreen(
                 awaitingPasswordFor = null
                 isStarting = true
                 try {
-                    startSession(sessionManager, serverTrust, passwordTarget, password, terminalThemeLatest.value)
+                    val login = Login.Password(password)
+                    startSession(sessionManager, serverTrust, passwordTarget, login, terminalThemeLatest.value)
                 } finally {
                     isStarting = false
                 }
@@ -851,14 +858,14 @@ private fun startSession(
     sessionManager: SessionManager,
     serverTrust: ServerTrust,
     pending: PendingOpen,
-    password: String,
+    login: Login,
     terminalTheme: TerminalTheme,
 ) {
     val shell = SshShell(
         host = pending.host,
         port = pending.port,
         username = pending.username,
-        password = password,
+        login = login,
         openingInput = openingInput(pending.startupCommand, terminalTheme),
         trust = serverTrust,
     )

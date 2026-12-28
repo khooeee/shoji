@@ -3,6 +3,7 @@ package com.khooeee.shoji.session
 import android.os.Handler
 import android.os.Looper
 import com.khooeee.shoji.data.HostProfile
+import com.khooeee.shoji.data.SignIn
 import com.khooeee.shoji.ssh.SshShell
 import com.termux.terminal.TerminalSession
 import java.util.UUID
@@ -30,6 +31,7 @@ data class PendingOpen(
     val host: String,
     val port: Int,
     val username: String,
+    val signIn: SignIn,
     val startupCommand: String? = null,
 )
 
@@ -61,6 +63,7 @@ class SessionManager {
             host = profile.host,
             port = profile.port,
             username = profile.username,
+            signIn = profile.signIn,
             startupCommand = profile.startupCommand,
         )
     }

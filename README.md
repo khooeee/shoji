@@ -9,6 +9,7 @@ The Android app lives in [`android/`](android), and the iPhone and iPad app in [
 ## Android features
 
 - Multiple concurrent sessions
+- Sign in with a password, or with a key that is made on the device and never leaves it
 - Checks each server's identity: asks the first time you connect, and warns you if it changes
 - Customize start command per host (e.g. `cd ~/code && tmux`)
 - Hosts & sessions can be reordered by dragging

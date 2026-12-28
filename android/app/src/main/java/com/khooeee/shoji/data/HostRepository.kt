@@ -82,6 +82,7 @@ class HostRepository(context: Context) {
                         .put("host", host.host)
                         .put("port", host.port)
                         .put("username", host.username)
+                        .put("signIn", host.signIn.name)
                         .put("startupCommand", host.startupCommand.orEmpty()),
                 )
             }
@@ -102,6 +103,7 @@ class HostRepository(context: Context) {
                                 host = obj.getString("host"),
                                 port = obj.optInt("port", 22),
                                 username = obj.getString("username"),
+                                signIn = SignIn.entries.find { it.name == obj.optString("signIn") } ?: SignIn.Password,
                                 startupCommand = readStartupCommand(obj),
                             ),
                         )
