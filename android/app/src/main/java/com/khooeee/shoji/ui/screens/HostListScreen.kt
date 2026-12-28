@@ -22,8 +22,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
@@ -38,8 +36,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -64,16 +60,10 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.khooeee.shoji.data.HostProfile
-import com.khooeee.shoji.data.HostRepository
 import com.khooeee.shoji.ui.HostListViewModel
 import com.khooeee.shoji.ui.RememberedHostSelection
 import com.khooeee.shoji.ui.components.TypewriterBrandTitle
@@ -385,7 +375,7 @@ fun HostListScreen(
                 Text("No hosts yet", style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Add a server with an optional saved password (encrypted on device).",
+                    "Add a server to open a terminal on it. Sign in with a password or this device's key.",
                     style = MaterialTheme.typography.bodyLarge,
                 )
             }
@@ -530,198 +520,6 @@ private fun HostRow(
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
     }
-}
-
-@Composable
-private fun HostEditorDialog(
-    initial: HostProfile?,
-    existingHosts: List<HostProfile>,
-    loadPassword: suspend (String) -> String?,
-    onDismiss: () -> Unit,
-    onSave: (HostProfile, String?) -> Unit,
-) {
-    var name by remember {
-        val initialName = initial?.name.orEmpty()
-        mutableStateOf(
-            TextFieldValue(
-                text = initialName,
-                selection = TextRange(0, initialName.length),
-            ),
-        )
-    }
-    var host by remember { mutableStateOf(initial?.host.orEmpty()) }
-    var port by remember { mutableStateOf((initial?.port ?: 22).toString()) }
-    var username by remember { mutableStateOf(initial?.username.orEmpty()) }
-    var startupCommand by remember { mutableStateOf(initial?.startupCommand.orEmpty()) }
-    var password by remember { mutableStateOf("") }
-    var passwordLoaded by remember { mutableStateOf(initial == null) }
-    val nameFocusRequester = remember { FocusRequester() }
-
-    LaunchedEffect(initial?.id) {
-        if (initial != null) {
-            password = loadPassword(initial.id).orEmpty()
-            passwordLoaded = true
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        nameFocusRequester.requestFocus()
-    }
-
-    val trimmedName = name.text.trim()
-    val nameTaken = trimmedName.isNotEmpty() &&
-        existingHosts.any { other ->
-            other.id != initial?.id && other.name.equals(trimmedName, ignoreCase = true)
-        }
-
-    val canSave = passwordLoaded &&
-        trimmedName.isNotEmpty() &&
-        !nameTaken &&
-        host.isNotBlank() &&
-        username.isNotBlank() &&
-        port.toIntOrNull()?.let { it in 1..65535 } == true
-
-    fun saveIfAllowed() {
-        if (!canSave) return
-        onSave(
-            HostProfile(
-                id = initial?.id ?: HostRepository.newId(),
-                name = trimmedName,
-                host = host.trim(),
-                port = port.toInt(),
-                username = username.trim(),
-                startupCommand = startupCommand.trim().ifEmpty { null },
-            ),
-            password,
-        )
-    }
-
-    val saveOnEnterModifier = Modifier.onPreviewKeyEvent { event ->
-        if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-        if (event.key != Key.Enter && event.key != Key.NumPadEnter) {
-            return@onPreviewKeyEvent false
-        }
-        saveIfAllowed()
-        true
-    }
-
-    val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = MaterialTheme.colorScheme.outline,
-        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-        cursorColor = MaterialTheme.colorScheme.onSurface,
-        focusedLabelColor = MaterialTheme.colorScheme.onSurface,
-        errorBorderColor = MaterialTheme.colorScheme.outline,
-        errorLabelColor = MaterialTheme.colorScheme.onSurface,
-        errorCursorColor = MaterialTheme.colorScheme.onSurface,
-        errorSupportingTextColor = MaterialTheme.colorScheme.onSurface,
-    )
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "Add host" else "Edit host") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Name") },
-                    singleLine = true,
-                    isError = nameTaken,
-                    supportingText = if (nameTaken) {
-                        { Text("That name already exists. Choose another one.") }
-                    } else {
-                        null
-                    },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { saveIfAllowed() }),
-                    colors = fieldColors,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(nameFocusRequester)
-                        .then(saveOnEnterModifier),
-                )
-                OutlinedTextField(
-                    value = host,
-                    onValueChange = { host = it },
-                    label = { Text("Hostname / IP") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { saveIfAllowed() }),
-                    colors = fieldColors,
-                    modifier = Modifier.fillMaxWidth().then(saveOnEnterModifier),
-                )
-                OutlinedTextField(
-                    value = port,
-                    onValueChange = { port = it.filter(Char::isDigit).take(5) },
-                    label = { Text("Port") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Number,
-                        imeAction = ImeAction.Done,
-                    ),
-                    keyboardActions = KeyboardActions(onDone = { saveIfAllowed() }),
-                    colors = fieldColors,
-                    modifier = Modifier.fillMaxWidth().then(saveOnEnterModifier),
-                )
-                OutlinedTextField(
-                    value = username,
-                    onValueChange = { username = it },
-                    label = { Text("Username") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { saveIfAllowed() }),
-                    colors = fieldColors,
-                    modifier = Modifier.fillMaxWidth().then(saveOnEnterModifier),
-                )
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text("Password") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Password,
-                        imeAction = ImeAction.Done,
-                    ),
-                    keyboardActions = KeyboardActions(onDone = { saveIfAllowed() }),
-                    colors = fieldColors,
-                    supportingText = {
-                        Text("Stored encrypted with Android Keystore. Leave blank to clear.")
-                    },
-                    modifier = Modifier.fillMaxWidth().then(saveOnEnterModifier),
-                )
-                OutlinedTextField(
-                    value = startupCommand,
-                    onValueChange = { startupCommand = it },
-                    label = { Text("Start command") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { saveIfAllowed() }),
-                    colors = fieldColors,
-                    supportingText = {
-                        Text("Optional. Runs after connect (e.g. cd ~/code && tmux attach -t session || tmux new -s session).")
-                    },
-                    modifier = Modifier.fillMaxWidth().then(saveOnEnterModifier),
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { saveIfAllowed() },
-                enabled = canSave,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                ),
-            ) {
-                Text("Save")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        },
-        containerColor = MaterialTheme.colorScheme.surface,
-    )
 }
 
 private suspend fun awaitWindowFocus(view: android.view.View) {
