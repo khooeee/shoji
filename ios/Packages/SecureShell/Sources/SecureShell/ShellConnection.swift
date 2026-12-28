@@ -91,7 +91,9 @@ public struct ShellConnection: Sendable {
         let opened = channel.eventLoop.makePromise(of: (any Channel).self)
         ssh.createChannel(opened) { shell, _ in
             shell.eventLoop.makeCompletedFuture {
-                try shell.pipeline.syncOperations.addHandler(ShellStarter(size: size))
+                try shell.pipeline.syncOperations.addHandlers([
+                    AliveCheck(monitor: monitor), ShellStarter(size: size),
+                ])
             }
         }
         return opened.futureResult.flatMap { shell in
@@ -126,6 +128,8 @@ public struct ShellConnection: Sendable {
                                     terminalPixelHeight: 0
                                 )
                             )
+                        case .checkAlive:
+                            try await channel.triggerUserOutboundEvent(AliveCheck.Start())
                         }
                     }
                 }

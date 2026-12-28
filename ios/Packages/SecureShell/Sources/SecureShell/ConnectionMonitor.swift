@@ -16,6 +16,8 @@ final class ConnectionMonitor: ChannelInboundHandler, Sendable {
         /// Why the connection can't be made yet. It may still work out.
         var delay: ShellProblem?
         var isClosed = false
+        /// Runs out when the network under an open connection stays away.
+        var networkDeadline: Scheduled<Void>?
     }
 
     private let state = Mutex(State())
@@ -52,20 +54,37 @@ final class ConnectionMonitor: ChannelInboundHandler, Sendable {
         fail(ShellProblem(error))
     }
 
+    func userInboundEventTriggered(context: ChannelHandlerContext, event: Any) {
+        switch event {
+        case let event as NIOTSNetworkEvents.WaitingForConnectivity:
+            wait(for: event.transientError)
+        case let event as NIOTSNetworkEvents.ViabilityUpdate where context.channel.isActive:
+            networkChanged(isUsable: event.isViable, on: context.eventLoop)
+        default:
+            context.fireUserInboundEventTriggered(event)
+        }
+    }
+
     /// Apple's network stack keeps trying while a connection can't be made yet. That gives the user
     /// time to answer the local network question, but some answers are already final.
-    func userInboundEventTriggered(context: ChannelHandlerContext, event: Any) {
-        guard let waiting = event as? NIOTSNetworkEvents.WaitingForConnectivity else {
-            context.fireUserInboundEventTriggered(event)
-            return
-        }
-        switch waiting.transientError {
+    private func wait(for error: NWError) {
+        switch error {
         case .posix(.ECONNREFUSED),
             .dns(DNSServiceErrorType(kDNSServiceErr_NoSuchRecord)),
             .dns(DNSServiceErrorType(kDNSServiceErr_NoSuchName)):
-            fail(ShellProblem(waiting.transientError))
+            fail(ShellProblem(error))
         default:
-            state.withLock { $0.delay = ShellProblem(waiting.transientError) }
+            state.withLock { $0.delay = ShellProblem(error) }
         }
+    }
+
+    /// A connection can't move from Wi-Fi to mobile data. If its network doesn't come back, it is lost.
+    private func networkChanged(isUsable: Bool, on eventLoop: any EventLoop) {
+        let deadline = isUsable ? nil : eventLoop.scheduleTask(in: .seconds(5)) { self.fail(.connectionLost) }
+        let previous = state.withLock { state in
+            defer { state.networkDeadline = deadline }
+            return state.networkDeadline
+        }
+        previous?.cancel()
     }
 }

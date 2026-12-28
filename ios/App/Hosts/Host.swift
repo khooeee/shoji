@@ -14,6 +14,8 @@ nonisolated struct Host: Codable, Hashable, Identifiable {
     var port = 22
     var username = ""
     var signIn = SignIn.password
+    /// Typed into the shell each time it opens. Optional so that hosts saved without it still load.
+    var startCommand: String?
 
     var title: String { name.isEmpty ? address : name }
 

@@ -15,6 +15,7 @@ final class HostEditorViewController: UITableViewController {
         self?.signInChanged()
     }
     private let copyKey = UITableViewCell()
+    private lazy var startCommand = row("Start Command", "Optional", host.startCommand ?? "")
 
     init(host: Host, hosts: HostStore) {
         self.host = host
@@ -51,7 +52,11 @@ final class HostEditorViewController: UITableViewController {
     // MARK: Rows
 
     private var sections: [[UITableViewCell]] {
-        [[name, address, port, username], [signIn, signIn.method == .password ? password : copyKey]]
+        [
+            [name, address, port, username],
+            [signIn, signIn.method == .password ? password : copyKey],
+            [startCommand],
+        ]
     }
 
     override func numberOfSections(in tableView: UITableView) -> Int { sections.count }
@@ -65,8 +70,17 @@ final class HostEditorViewController: UITableViewController {
     }
 
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-        guard section == 1 else { return nil }
-        return switch signIn.method {
+        switch section {
+        case 1: signInFooter
+        case 2:
+            "Runs each time Shoji connects. For example, tmux new -A -s main brings you back to "
+                + "where you were."
+        default: nil
+        }
+    }
+
+    private var signInFooter: String {
+        switch signIn.method {
         case .password:
             "The password is kept in this device’s Keychain."
         case .key:
@@ -120,6 +134,7 @@ final class HostEditorViewController: UITableViewController {
         host.address = text(address)
         host.username = text(username)
         host.signIn = signIn.method
+        host.startCommand = text(startCommand).isEmpty ? nil : text(startCommand)
         host.port = text(port).isEmpty ? 22 : Int(text(port)) ?? 0
         let hasLogin = host.signIn == .key || hasPassword || password.field.text?.isEmpty == false
         let isComplete = !host.address.isEmpty && !host.username.isEmpty && hasLogin

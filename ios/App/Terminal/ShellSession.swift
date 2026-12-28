@@ -2,13 +2,15 @@ import LocalAuthentication
 import Observation
 import SecureShell
 
-/// One terminal's connection to a host: signs in, checks the server and reports how it is going.
+/// One terminal on a host: signs in, checks the server, and connects again when the connection is lost.
 @Observable
 final class ShellSession {
     enum State: Equatable {
         case idle
         case connecting
         case connected
+        /// The connection was lost, and Shoji is trying to get it back.
+        case reconnecting
         case ended
         case failed(String)
     }
@@ -19,25 +21,52 @@ final class ShellSession {
     /// Asks the user whether to trust the shown identity, given the saved one if there is any.
     @ObservationIgnored var confirmTrust: (ServerIdentity, ServerIdentity?) async -> Bool = { _, _ in false }
     @ObservationIgnored var onOutput: ([UInt8]) -> Void = { _ in }
+    /// A new shell is about to write after the output of a lost one.
+    @ObservationIgnored var onReopen: () -> Void = {}
     @ObservationIgnored var size = TerminalSize(columns: 80, rows: 24) {
         didSet { if size != oldValue { input?.yield(.resize(size)) } }
     }
 
-    @ObservationIgnored private let hosts: HostStore
+    @ObservationIgnored private let unlocker: LoginUnlocker
     @ObservationIgnored private let knownServers: KnownServers
     @ObservationIgnored private var input: AsyncStream<ShellInput>.Continuation?
     @ObservationIgnored private var task: Task<Void, Never>?
 
+    /// Kept while the session is open, so that reconnecting doesn't ask for Face ID again.
+    @ObservationIgnored private var login: ShellLogin?
+    @ObservationIgnored private var retries = RetryPlan()
+    @ObservationIgnored private var hasOpened = false
+    /// When the current shell opened, or `nil` while there is none.
+    @ObservationIgnored private var openedAt: ContinuousClock.Instant?
+    @ObservationIgnored private var failureMayPass = false
+
     init(host: Host, hosts: HostStore, knownServers: KnownServers) {
         self.host = host
-        self.hosts = hosts
+        unlocker = LoginUnlocker(hosts: hosts)
         self.knownServers = knownServers
     }
 
     func connect() {
-        guard state != .connecting, state != .connected else { return }
-        state = .connecting
+        guard ![.connecting, .connected, .reconnecting].contains(state) else { return }
+        state = hasOpened ? .reconnecting : .connecting
+        retries = RetryPlan()
         task = Task { state = await result() }
+    }
+
+    /// Call this when the user returns to the app. iOS may have dropped the connection meanwhile,
+    /// and the network may only now be back.
+    func resume() {
+        switch state {
+        case .connected:
+            input?.yield(.checkAlive)
+        case .reconnecting:
+            retries.restart()
+        case .failed where failureMayPass:
+            connect()
+            retries.restart()
+        default:
+            break
+        }
     }
 
     func disconnect() {
@@ -50,13 +79,16 @@ final class ShellSession {
 
     /// Runs until the shell ends, then says how.
     private func result() async -> State {
+        failureMayPass = false
         do {
-            let login = try await login()
-            while try await !run(login) {}
+            try await stayConnected()
             return .ended
         } catch is CancellationError {
             return .ended
         } catch let problem as ShellProblem {
+            failureMayPass = problem.mayPass
+            // The password or key may be the cause, so get it again next time.
+            if !problem.mayPass { login = nil }
             return .failed(problem.message(for: host.server))
         } catch let error as LAError where [.userCancel, .systemCancel, .appCancel].contains(error.code) {
             return .failed("The key is still locked, so Shoji didn’t sign in.")
@@ -65,19 +97,28 @@ final class ShellSession {
         }
     }
 
-    private func login() async throws -> ShellLogin {
-        switch host.signIn {
-        case .password:
-            guard let password = try hosts.password(for: host.id) else { throw SignInError.noPassword }
-            return .password(password)
-        case .key:
-            guard let key = try DeviceKey.load() else { throw SignInError.noKey }
-            return .key(try await key.unlock(reason: "Sign in to \(host.title)"))
+    private func stayConnected() async throws {
+        while true {
+            openedAt = nil
+            do {
+                if try await runShell() { return }
+            } catch let problem as ShellProblem {
+                if hasOpened {
+                    state = .reconnecting
+                    await AppForeground.wait()
+                }
+                let openFor = openedAt.map { .now - $0 }
+                guard let pause = retries.pause(after: problem, openFor: openFor) else { throw problem }
+                try await Task.sleep(for: pause)
+            }
         }
     }
 
     /// Returns `false` when the user just decided to trust the server, so it is time to try again.
-    private func run(_ login: ShellLogin) async throws -> Bool {
+    private func runShell() async throws -> Bool {
+        let login = if let login { login } else { try await unlocker.login(for: host) }
+        self.login = login
+
         let (stream, continuation) = AsyncStream.makeStream(of: ShellInput.self)
         input = continuation
         defer { input = nil }
@@ -100,8 +141,14 @@ final class ShellSession {
 
     private func receive(_ event: ShellEvent) {
         switch event {
-        case .opened: state = .connected
-        case .output(let bytes): onOutput(bytes)
+        case .opened:
+            if hasOpened { onReopen() }
+            hasOpened = true
+            openedAt = .now
+            state = .connected
+            if let command = host.startCommand { send(Array("\(command)\r".utf8)) }
+        case .output(let bytes):
+            onOutput(bytes)
         }
     }
 }
