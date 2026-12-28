@@ -328,7 +328,7 @@ fun SessionScreen(
                         },
                         modifier = Modifier.focusProperties { canFocus = false },
                     ) {
-                        Text("Disconnect")
+                        Text(if (active?.failed == true) "Close" else "Disconnect")
                     }
                 }
 
@@ -875,7 +875,7 @@ private fun startSession(
             }
         },
     )
-    sessionManager.register(pending, terminal)
+    sessionManager.register(pending, shell, terminal)
 }
 
 private fun applyTerminalScheme(session: TerminalSession, theme: TerminalTheme) {

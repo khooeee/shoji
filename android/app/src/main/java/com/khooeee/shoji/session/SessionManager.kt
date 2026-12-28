@@ -3,6 +3,7 @@ package com.khooeee.shoji.session
 import android.os.Handler
 import android.os.Looper
 import com.khooeee.shoji.data.HostProfile
+import com.khooeee.shoji.ssh.SshShell
 import com.termux.terminal.TerminalSession
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,6 +18,9 @@ data class OpenSession(
     val host: String,
     val port: Int,
     val username: String,
+    val shell: SshShell,
+    /** The connection ended with a problem. The tab stays open so the reason can be read. */
+    val failed: Boolean = false,
     @Volatile var terminalSession: TerminalSession? = null,
 )
 
@@ -156,6 +160,7 @@ class SessionManager {
 
     fun register(
         pending: PendingOpen,
+        shell: SshShell,
         terminalSession: TerminalSession,
     ): OpenSession {
         val open = OpenSession(
@@ -165,6 +170,7 @@ class SessionManager {
             host = pending.host,
             port = pending.port,
             username = pending.username,
+            shell = shell,
             terminalSession = terminalSession,
         )
         _sessions.update { it + open }
@@ -188,10 +194,14 @@ class SessionManager {
         disconnect(id)
     }
 
-    /** Remote shell exited or transport closed. */
+    /** Remote shell exited or transport closed. Closes the tab, unless there is a problem to show. */
     fun onTerminalFinished(terminal: TerminalSession) {
-        val id = _sessions.value.find { it.terminalSession === terminal }?.id ?: return
-        remove(id)
+        val open = _sessions.value.find { it.terminalSession === terminal } ?: return
+        if (open.shell.failed) {
+            _sessions.update { list -> list.map { if (it.id == open.id) it.copy(failed = true) else it } }
+        } else {
+            remove(open.id)
+        }
     }
 
     fun sessionCountForHost(hostProfileId: String): Int =

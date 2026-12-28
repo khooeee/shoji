@@ -3,7 +3,6 @@ package com.khooeee.shoji.ssh
 import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalTransport
 import java.io.OutputStream
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -47,20 +46,27 @@ class SshShell(
     @Volatile
     private var client: SSHClient? = null
 
+    @Volatile
+    private var loggedIn = false
+
+    /** True once the connection has ended because of a problem, with the reason shown in the terminal. */
+    @Volatile
+    var failed = false
+        private set
+
     override fun start(session: TerminalSession, columns: Int, rows: Int, cellWidthPixels: Int, cellHeightPixels: Int) {
         terminal = session
         updateSize(columns, rows, cellWidthPixels, cellHeightPixels)
         scope.launch {
-            val exitCode = try {
+            try {
                 run(session)
-                0
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Exception) {
-                session.show("\r\nConnection failed: ${e.message ?: e.javaClass.simpleName}\r\n")
-                1
+                // Closing the tab breaks the connection too, but that isn't a problem to report.
+                ensureActive()
+                val what = if (loggedIn) "Connection lost" else "Couldn't connect"
+                session.show("\r\n$what: ${describeConnectionProblem(e, host, port)}\r\n")
+                failed = true
             }
-            session.onTransportFinished(exitCode)
             close()
         }
     }
@@ -87,6 +93,7 @@ class SshShell(
         session.show("Connecting to $host:$port…\r\n")
         val ssh = connect() ?: return
         ssh.authPassword(username, password)
+        loggedIn = true
         // Started here because sshj would otherwise send the first one in the middle of the handshake.
         ssh.connection.keepAlive.apply {
             keepAliveInterval = KEEP_ALIVE_SECONDS
