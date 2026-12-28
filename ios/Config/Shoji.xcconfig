@@ -1,0 +1,6 @@
+// Another Apple team can't sign this ID. Override it in Local.xcconfig.
+PRODUCT_BUNDLE_IDENTIFIER = com.khooeee.shoji
+CODE_SIGN_STYLE = Automatic
+DEVELOPMENT_TEAM =
+
+#include? "Local.xcconfig"
