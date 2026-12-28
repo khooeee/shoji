@@ -88,7 +88,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.khooeee.shoji.session.OpenSession
 import com.khooeee.shoji.session.PendingOpen
 import com.khooeee.shoji.session.SessionManager
-import com.khooeee.shoji.ssh.SshTransport
+import com.khooeee.shoji.ssh.ServerTrust
+import com.khooeee.shoji.ssh.SshShell
+import com.khooeee.shoji.ssh.openingInput
 import com.khooeee.shoji.terminal.AppTerminalClients
 import com.khooeee.shoji.terminal.ExtraKeysState
 import com.khooeee.shoji.terminal.NoOpTerminalSessionClient
@@ -113,6 +115,7 @@ private val SessionChromePaddingVertical: Dp = 12.dp
 @Composable
 fun SessionScreen(
     sessionManager: SessionManager,
+    serverTrust: ServerTrust,
     loadPassword: suspend (String) -> String?,
     onLeaveToHosts: () -> Unit,
 ) {
@@ -227,7 +230,7 @@ fun SessionScreen(
                 if (saved.isNullOrEmpty()) {
                     awaitingPasswordFor = pending
                 } else {
-                    startSession(sessionManager, pending, saved, terminalThemeLatest.value)
+                    startSession(sessionManager, serverTrust, pending, saved, terminalThemeLatest.value)
                 }
             } finally {
                 isStarting = false
@@ -590,7 +593,7 @@ fun SessionScreen(
                 awaitingPasswordFor = null
                 isStarting = true
                 try {
-                    startSession(sessionManager, passwordTarget, password, terminalThemeLatest.value)
+                    startSession(sessionManager, serverTrust, passwordTarget, password, terminalThemeLatest.value)
                 } finally {
                     isStarting = false
                 }
@@ -846,20 +849,21 @@ private fun RenameSessionDialog(
 
 private fun startSession(
     sessionManager: SessionManager,
+    serverTrust: ServerTrust,
     pending: PendingOpen,
     password: String,
     terminalTheme: TerminalTheme,
 ) {
-    val transport = SshTransport(
+    val shell = SshShell(
         host = pending.host,
         port = pending.port,
         username = pending.username,
         password = password,
-        terminalTheme = terminalTheme,
-        startupCommand = pending.startupCommand,
+        openingInput = openingInput(pending.startupCommand, terminalTheme),
+        trust = serverTrust,
     )
     val terminal = TerminalSession(
-        transport,
+        shell,
         /* transcriptRows */ 2000,
         object : TerminalSessionClient by NoOpTerminalSessionClient {
             override fun onTextChanged(changedSession: TerminalSession) {

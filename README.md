@@ -9,6 +9,7 @@ The Android app lives in [`android/`](android).
 ## Features
 
 - Multiple concurrent sessions
+- Checks each server's identity: asks the first time you connect, and warns you if it changes
 - Customize start command per host (e.g. `cd ~/code && tmux`)
 - Hosts & sessions can be reordered by dragging
 - Double press the session tab to rename it
