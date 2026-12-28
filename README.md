@@ -27,6 +27,8 @@ The Android app lives in [`android/`](android), and the iPhone and iPad app in [
 
 - Sign in with a password, or with a key that never leaves the device and is unlocked with Face ID, Touch ID or the passcode
 - Checks each server's identity: asks the first time you connect, and warns you if it changes
+- Optional start command per server (e.g. `tmux new -A -s main`)
+- Connects again by itself when you return to the app or change networks, and runs the start command again. Earlier output stays on screen
 - Follows light and dark mode
 
 Servers need an Ed25519 or ECDSA host key and AES-GCM encryption, which any OpenSSH from the last ten years has.

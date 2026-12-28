@@ -8,6 +8,7 @@ final class TerminalViewController: UIViewController {
     private let terminal = TerminalView(
         frame: .zero, font: .monospacedSystemFont(ofSize: 13, weight: .regular)
     )
+    private let reconnectingNote = ReconnectingNote()
     private var shownState = ShellSession.State.idle
 
     init(session: ShellSession) {
@@ -27,8 +28,10 @@ final class TerminalViewController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
         setUpTerminal()
+        setUpReconnectingNote()
 
         session.onOutput = { [weak self] bytes in self?.terminal.feed(byteArray: bytes[...]) }
+        session.onReopen = { [weak self] in self?.terminal.feed(text: TerminalModes.reset) }
         session.confirmTrust = { [weak self, server = session.host.server] shown, saved in
             guard let self else { return false }
             return await ServerTrustAlert(server: server, shown: shown, saved: saved).ask(from: self)
@@ -36,6 +39,10 @@ final class TerminalViewController: UIViewController {
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
             self.applyColors()
         }
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(returnedToApp),
+            name: UIApplication.willEnterForegroundNotification, object: nil
+        )
     }
 
     // By now the terminal has its real size, so the shell starts with it.
@@ -47,6 +54,10 @@ final class TerminalViewController: UIViewController {
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         if navigationController?.isBeingDismissed == true { terminal.updateUiClosed() }
+    }
+
+    @objc private func returnedToApp() {
+        session.resume()
     }
 
     /// UIKit calls this again whenever the session's state changes.
@@ -76,6 +87,17 @@ final class TerminalViewController: UIViewController {
         ])
     }
 
+    private func setUpReconnectingNote() {
+        reconnectingNote.isHidden = true
+        reconnectingNote.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(reconnectingNote)
+        let safeArea = view.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            reconnectingNote.topAnchor.constraint(equalTo: safeArea.topAnchor, constant: 8),
+            reconnectingNote.centerXAnchor.constraint(equalTo: safeArea.centerXAnchor),
+        ])
+    }
+
     /// The terminal keeps plain colors, so it needs new ones when light or dark mode changes.
     private func applyColors() {
         terminal.nativeForegroundColor = .label.resolvedColor(with: traitCollection)
@@ -83,6 +105,8 @@ final class TerminalViewController: UIViewController {
     }
 
     private func show(_ state: ShellSession.State) {
+        reconnectingNote.isHidden = state != .reconnecting
+        terminal.alpha = state == .reconnecting ? 0.5 : 1
         switch state {
         case .idle:
             break
@@ -93,6 +117,8 @@ final class TerminalViewController: UIViewController {
         case .connected:
             contentUnavailableConfiguration = nil
             _ = terminal.becomeFirstResponder()
+        case .reconnecting:
+            contentUnavailableConfiguration = nil
         case .ended:
             close()
         case .failed(let message):

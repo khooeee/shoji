@@ -24,6 +24,8 @@ final class TextFieldCell: UITableViewCell {
         field.clearButtonMode = .whileEditing
         field.autocapitalizationType = .none
         field.autocorrectionType = .no
+        field.smartDashesType = .no
+        field.smartQuotesType = .no
         field.addAction(UIAction { _ in onChange() }, for: .editingChanged)
 
         let stack = UIStackView(arrangedSubviews: [label, field])

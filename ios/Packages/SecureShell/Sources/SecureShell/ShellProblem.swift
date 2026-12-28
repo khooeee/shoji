@@ -20,6 +20,14 @@ public enum ShellProblem: Error, Hashable, Sendable {
     case connectionLost
     case other(String)
 
+    /// Whether trying again soon could work, because the cause is the network and not the server's answer.
+    public var mayPass: Bool {
+        switch self {
+        case .serverNotFound, .refused, .noAnswer, .localNetworkDenied, .connectionLost: true
+        default: false
+        }
+    }
+
     init(_ error: any Error) {
         switch error {
         case let problem as ShellProblem:
