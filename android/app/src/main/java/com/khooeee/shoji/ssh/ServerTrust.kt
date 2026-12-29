@@ -27,6 +27,9 @@ class ServerTrust(private val knownServers: KnownServers) {
 
     fun savedIdentity(address: String): ServerIdentity? = knownServers.find(address)
 
+    /** Trusts a server without asking, because it has proved in another way which one it is. */
+    fun remember(identity: ServerIdentity) = knownServers.remember(identity)
+
     /** Suspends until the user answers. Remembers the server if they trust it. */
     suspend fun ask(shown: ServerIdentity): Boolean = oneAtATime.withLock {
         val saved = knownServers.find(shown.address)

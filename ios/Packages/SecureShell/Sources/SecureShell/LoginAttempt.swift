@@ -33,6 +33,8 @@ final class LoginAttempt: NIOSSHClientUserAuthenticationDelegate {
             .password(.init(password: password))
         case .key(let key):
             .privateKey(.init(privateKey: NIOSSHPrivateKey(secureEnclaveP256Key: key)))
+        case .pairingKey(let key):
+            .privateKey(.init(privateKey: NIOSSHPrivateKey(p256Key: key)))
         }
     }
 }

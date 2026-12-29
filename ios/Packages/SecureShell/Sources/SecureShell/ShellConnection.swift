@@ -1,24 +1,14 @@
-import Network
 import NIOCore
 import NIOSSH
-import NIOTransportServices
 
 /// One SSH connection to one server, running a login shell in a terminal.
 public struct ShellConnection: Sendable {
-    private typealias Shell = NIOAsyncChannel<SSHChannelData, SSHChannelData>
-
-    private let server: ServerAddress
-    private let username: String
-    private let login: ShellLogin
-    private let trusted: ServerIdentity?
+    private let connection: SecureConnection
 
     /// - Parameter trusted: The only identity to accept. With any other, or with `nil`, `run` throws
     ///   `ShellProblem.untrustedServer` before signing in.
     public init(server: ServerAddress, username: String, login: ShellLogin, trusted: ServerIdentity?) {
-        self.server = server
-        self.username = username
-        self.login = login
-        self.trusted = trusted
+        connection = SecureConnection(server: server, username: username, login: login, trusted: trusted)
     }
 
     /// Connects, then passes input and output along until the shell ends. Cancel the task to disconnect.
@@ -35,7 +25,7 @@ public struct ShellConnection: Sendable {
         defer { monitor.close() }
         do {
             try await withTaskCancellationHandler {
-                let shell = try await open(size: size, monitor: monitor)
+                let shell = try await connection.open(.shell(size), monitor: monitor)
                 await onEvent(.opened)
                 try await exchange(with: shell, input: input, onEvent: onEvent)
             } onCancel: {
@@ -48,67 +38,8 @@ public struct ShellConnection: Sendable {
         try Task.checkCancellation()
     }
 
-    private func open(size: TerminalSize, monitor: ConnectionMonitor) async throws -> Shell {
-        let deadline = Task {
-            try await Task.sleep(for: .seconds(20))
-            monitor.timeOut()
-        }
-        defer { deadline.cancel() }
-
-        let tcp = NWProtocolTCP.Options()
-        tcp.noDelay = true
-        tcp.enableKeepalive = true
-        tcp.keepaliveIdle = 30
-        tcp.keepaliveInterval = 10
-        tcp.keepaliveCount = 3
-
-        let shell = try await NIOTSConnectionBootstrap(group: NIOTSEventLoopGroup.singleton)
-            .tcpOptions(tcp)
-            .connectTimeout(.seconds(30))  // The deadline above comes first.
-            .connect(host: server.host, port: server.port) { channel in
-                channel.eventLoop.makeCompletedFuture {
-                    try requestShell(on: channel, size: size, monitor: monitor)
-                }
-            }
-        return try await shell.get()
-    }
-
-    /// Sets up SSH on a new connection. The shell opens after the server check and the login.
-    private func requestShell(
-        on channel: any Channel, size: TerminalSize, monitor: ConnectionMonitor
-    ) throws -> EventLoopFuture<Shell> {
-        let configuration = SSHClientConfiguration(
-            userAuthDelegate: LoginAttempt(username: username, login: login),
-            serverAuthDelegate: ServerIdentityCheck(trusted: trusted)
-        )
-        let ssh = NIOSSHHandler(
-            role: .client(configuration),
-            allocator: channel.allocator,
-            inboundChildChannelInitializer: nil
-        )
-        try channel.pipeline.syncOperations.addHandlers([ssh, monitor])
-
-        let opened = channel.eventLoop.makePromise(of: (any Channel).self)
-        ssh.createChannel(opened) { shell, _ in
-            shell.eventLoop.makeCompletedFuture {
-                try shell.pipeline.syncOperations.addHandlers([
-                    AliveCheck(monitor: monitor), ShellStarter(size: size),
-                ])
-            }
-        }
-        return opened.futureResult.flatMap { shell in
-            do {
-                let starter = try shell.pipeline.syncOperations.handler(type: ShellStarter.self)
-                guard let started = starter.started else { throw ShellProblem.connectionLost }
-                return started.flatMapThrowing { try Shell(wrappingChannelSynchronously: shell) }
-            } catch {
-                return shell.eventLoop.makeFailedFuture(error)
-            }
-        }
-    }
-
     private func exchange(
-        with shell: Shell, input: AsyncStream<ShellInput>, onEvent: @Sendable (ShellEvent) async -> Void
+        with shell: SecureConnection.Session, input: AsyncStream<ShellInput>, onEvent: @Sendable (ShellEvent) async -> Void
     ) async throws {
         let channel = shell.channel
         try await shell.executeThenClose { output, writer in

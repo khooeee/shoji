@@ -1,18 +1,14 @@
 package com.khooeee.shoji.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -24,8 +20,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -34,7 +28,6 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -61,16 +54,16 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.khooeee.shoji.data.HostProfile
+import com.khooeee.shoji.pairing.TypedServer
 import com.khooeee.shoji.ui.HostListViewModel
 import com.khooeee.shoji.ui.RememberedHostSelection
+import com.khooeee.shoji.ui.awaitWindowFocus
+import com.khooeee.shoji.ui.components.HostRow
 import com.khooeee.shoji.ui.components.TypewriterBrandTitle
-import kotlinx.coroutines.suspendCancellableCoroutine
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
-import kotlin.coroutines.resume
 
 private sealed interface HostListSelection {
     data object Fab : HostListSelection
@@ -94,6 +87,9 @@ fun HostListScreen(
     }
     var editing by remember { mutableStateOf<HostProfile?>(null) }
     var showEditor by remember { mutableStateOf(false) }
+    /** What the user typed to pair, before choosing to fill in the form instead. */
+    var typedServer by remember { mutableStateOf<TypedServer?>(null) }
+    var showPairing by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<HostProfile?>(null) }
 
     val listState = rememberLazyListState()
@@ -183,8 +179,8 @@ fun HostListScreen(
         listState.scrollToItem(selected.index + 1)
     }
 
-    LaunchedEffect(didInitialSelection, showEditor, pendingDelete) {
-        if (!didInitialSelection || showEditor || pendingDelete != null) return@LaunchedEffect
+    LaunchedEffect(didInitialSelection, showEditor, showPairing, pendingDelete) {
+        if (!didInitialSelection || showEditor || showPairing || pendingDelete != null) return@LaunchedEffect
         view.isFocusable = true
         view.isFocusableInTouchMode = true
         awaitWindowFocus(view)
@@ -199,7 +195,7 @@ fun HostListScreen(
         }
     }
 
-    val dialogOpen = showEditor || pendingDelete != null
+    val dialogOpen = showEditor || showPairing || pendingDelete != null
     val fabSelected = selection is HostListSelection.Fab
 
     fun moveSelectionDown() {
@@ -245,8 +241,7 @@ fun HostListScreen(
     fun activateSelection() {
         when (val current = selection) {
             HostListSelection.Fab -> {
-                editing = null
-                showEditor = true
+                showPairing = true
             }
             HostListSelection.BackToSession -> onOpenSessions()
             is HostListSelection.Host -> {
@@ -326,8 +321,7 @@ fun HostListScreen(
             FloatingActionButton(
                 onClick = {
                     selection = HostListSelection.Fab
-                    editing = null
-                    showEditor = true
+                    showPairing = true
                 },
                 shape = fabShape,
                 containerColor = if (fabSelected) {
@@ -375,7 +369,7 @@ fun HostListScreen(
                 Text("No hosts yet", style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Add a server to open a terminal on it. Sign in with a password or this device's key.",
+                    "Add a server to open a terminal on it.",
                     style = MaterialTheme.typography.bodyLarge,
                 )
             }
@@ -457,9 +451,27 @@ fun HostListScreen(
         )
     }
 
+    if (showPairing) {
+        PairingDialog(
+            onDismiss = { showPairing = false },
+            onEnterByHand = { typed ->
+                showPairing = false
+                editing = null
+                typedServer = typed
+                showEditor = true
+            },
+            onPair = viewModel::pair,
+            onPaired = { profile ->
+                showPairing = false
+                onConnect(profile)
+            },
+        )
+    }
+
     if (showEditor) {
         HostEditorDialog(
             initial = editing,
+            typed = typedServer,
             existingHosts = hosts,
             loadPassword = { id -> viewModel.passwordFor(id) },
             onDismiss = { showEditor = false },
@@ -468,77 +480,5 @@ fun HostListScreen(
                 showEditor = false
             },
         )
-    }
-}
-
-@Composable
-private fun HostRow(
-    host: HostProfile,
-    selected: Boolean,
-    isDragging: Boolean,
-    dragHandleModifier: Modifier,
-    onOpen: () -> Unit,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .zIndex(if (isDragging) 1f else 0f)
-            .then(dragHandleModifier),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .focusProperties { canFocus = false }
-                .background(
-                    if (selected || isDragging) MaterialTheme.colorScheme.surfaceVariant
-                    else MaterialTheme.colorScheme.surface,
-                )
-                .clickable(onClick = onOpen)
-                .padding(vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(host.name, style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "${host.username}@${host.host}:${host.port}",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            IconButton(
-                onClick = onEdit,
-                modifier = Modifier.focusProperties { canFocus = false },
-            ) {
-                Icon(Icons.Default.Edit, contentDescription = "Edit")
-            }
-            IconButton(
-                onClick = onDelete,
-                modifier = Modifier.focusProperties { canFocus = false },
-            ) {
-                Icon(Icons.Default.Delete, contentDescription = "Delete")
-            }
-        }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-    }
-}
-
-private suspend fun awaitWindowFocus(view: android.view.View) {
-    if (view.hasWindowFocus()) return
-    suspendCancellableCoroutine { cont ->
-        val listener = object : android.view.ViewTreeObserver.OnWindowFocusChangeListener {
-            override fun onWindowFocusChanged(hasFocus: Boolean) {
-                if (!hasFocus) return
-                view.viewTreeObserver.removeOnWindowFocusChangeListener(this)
-                if (cont.isActive) cont.resume(Unit)
-            }
-        }
-        view.viewTreeObserver.addOnWindowFocusChangeListener(listener)
-        cont.invokeOnCancellation {
-            view.viewTreeObserver.removeOnWindowFocusChangeListener(listener)
-        }
-        if (view.hasWindowFocus()) {
-            view.viewTreeObserver.removeOnWindowFocusChangeListener(listener)
-            if (cont.isActive) cont.resume(Unit)
-        }
     }
 }
