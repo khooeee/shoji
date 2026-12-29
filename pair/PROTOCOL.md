@@ -27,9 +27,9 @@ It holds what the person would otherwise type, and nothing more:
 shoji-pair:1/<code>/<username>/<port>/<address>/<address>
 ```
 
-Every part is percent-encoded. The addresses are the ones `npm start` shows, best first. There are none if the machine doesn't know any. It looks like a link that no app opens, so that other scanners don't offer to search the web for the code.
+Every part is percent-encoded. There is one address, the one picked when `npm start` asked. It asks if it knows more than one, or if someone signed in to the machine over SSH, because then there may be a public address it can't know. Without a keyboard to ask with, all addresses are in there, best first. There are none if the person picked one the machine doesn't know, or if it knows none. It looks like a link that no app opens, so that other scanners don't offer to search the web for the code.
 
-The app does step 1 at all addresses at once and goes on with the best one that is ready. If none leads anywhere, it asks for the server and keeps the code. That is normal for a machine in the cloud, which doesn't know its public address.
+The app does step 1 at all addresses at once and goes on with the best one that is ready. If none leads anywhere, it asks for the server and keeps the code.
 
 `npm start` only draws the QR code if the window can show all of it.
 

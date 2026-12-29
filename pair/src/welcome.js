@@ -5,12 +5,12 @@ import { scannable } from './scannable.js';
 /** What to do in Shoji: a server and a code to type, and a QR code to scan if the window has room. */
 export function welcome({ code, user, port, addresses, minutes }, window) {
   const suffix = port === 22 ? '' : `:${port}`;
-  const servers = [...addresses];
-  // The machine can't know its public address, but whoever signed in to it does.
-  if (process.env.SSH_CONNECTION) servers.push('<the address you used to get here>');
+  const known = addresses.flatMap(({ address }) => address ?? []);
+  const servers = [...known];
+  if (known.length < addresses.length) servers.push('<the address you used to get here>');
   if (servers.length === 0) servers.push('<the address of this machine>');
 
-  const qrCode = qrCodeFor({ code, user, port, addresses }, window);
+  const qrCode = qrCodeFor({ code, user, port, addresses: known }, window);
   const lines = [
     '',
     `In Shoji, tap + and ${qrCode.length > 0 ? 'scan the QR code below, or enter' : 'enter'}:`,

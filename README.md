@@ -55,7 +55,7 @@ Pairing lets a phone or tablet sign in to your Linux machine with its own key, w
    npm start
    ```
 
-   It shows a server, such as `pat@laptop.local`, a code, and a QR code that holds both. It uses no packages, so there is no need for `npm install`.
+   If the machine has more than one address, press the number of the one your device should use. A Tailscale address comes first, because it works at home and away. Then it shows a server, such as `pat@laptop.local`, a code, and a QR code that holds both. It uses no packages, so there is no need for `npm install`.
 2. In Shoji, tap **+**:
    - On an iPhone or iPad, tap **Scan QR Code** and point the camera at it.
    - Or type the server and go on. Shoji checks that the machine is ready to pair. Then type the code.
