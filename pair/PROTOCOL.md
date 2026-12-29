@@ -1,6 +1,6 @@
 # How pairing works
 
-`shoji-pair` runs on a machine and shows a server line, such as `chris@m5air.local`, and a code. The person types both into Shoji. Everything after that is ordinary SSH: there is no other server and no other port.
+`shoji-pair` runs on a Linux machine and shows a server line, such as `pat@laptop.local`, and a code. The person types both into Shoji. Everything after that is ordinary SSH: there is no other server and no other port.
 
 ## The code
 
