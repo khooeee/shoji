@@ -25,11 +25,16 @@ The Android app lives in [`android/`](android), and the iPhone and iPad app in [
 
 ## iOS features
 
+- Multiple concurrent sessions: go back to the server list or tap the title to switch, rename or close them
 - Sign in with a password, or with a key that never leaves the device and is unlocked with Face ID, Touch ID or the passcode
 - Checks each server's identity: asks the first time you connect, and warns you if it changes
 - Optional start command per server (e.g. `tmux new -A -s main`)
 - Connects again by itself when you return to the app or change networks, and runs the start command again. Earlier output stays on screen
 - Follows light and dark mode
+- Keyboard shortcuts, also in the iPad's menu bar
+  - Ctrl+Tab / Ctrl+Shift+Tab to cycle sessions
+  - Ctrl+Shift+N to go to the server list for a new session
+  - Ctrl+Shift+R to rename the current session
 
 Servers need an Ed25519 or ECDSA host key and AES-GCM encryption, which any OpenSSH from the last ten years has.
 
