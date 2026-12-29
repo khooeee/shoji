@@ -1,6 +1,6 @@
 # How pairing works
 
-`npm start` runs on a Linux machine and shows a server, such as `pat@laptop.local`, and a code. The person types the server into Shoji first, and the code once the machine has said it is ready. Everything goes through the machine's ordinary SSH server: there is no other server and no other port.
+`npm start` runs on a Linux machine and shows a server, such as `pat@laptop.local`, and a code. The person types the server into Shoji first, and the code once the machine has said it is ready. Or they scan a QR code that holds both. Everything goes through the machine's ordinary SSH server: there is no other server and no other port.
 
 ## The two temporary keys
 
@@ -18,6 +18,20 @@ The slow step and the salt make it impractical to work back from the public key 
 ## The code
 
 Ten characters from `0123456789ABCDEFGHJKMNPQRSTVWXYZ`, shown as `K7QF2-M9XBT`. That is 50 random bits. Before using it, the app makes it uppercase, drops everything else such as spaces and the dash, and reads `O` as `0`, and `I` and `L` as `1`.
+
+## The QR code
+
+It holds what the person would otherwise type, and nothing more:
+
+```
+shoji-pair:1/<code>/<username>/<port>/<address>/<address>
+```
+
+Every part is percent-encoded. The addresses are the ones `npm start` shows, best first. There are none if the machine doesn't know any. It looks like a link that no app opens, so that other scanners don't offer to search the web for the code.
+
+The app does step 1 at all addresses at once and goes on with the best one that is ready. If none leads anywhere, it asks for the server and keeps the code. That is normal for a machine in the cloud, which doesn't know its public address.
+
+`npm start` only draws the QR code if the window can show all of it.
 
 ## Step 1: is the machine ready?
 

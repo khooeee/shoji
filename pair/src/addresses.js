@@ -8,11 +8,7 @@ export async function reachableAddresses() {
   if (existsSync('/run/avahi-daemon/socket')) found.push(`${hostname().split('.')[0]}.local`);
   found.push(await mainAddress());
   found.push(networkInterfaces().tailscale0?.find(({ family }) => family === 'IPv4')?.address);
-  // The machine can't know its public address, but whoever signed in to it does.
-  if (process.env.SSH_CONNECTION) found.push('<the address you used to get here>');
-
-  const addresses = [...new Set(found.filter(Boolean))];
-  return addresses.length > 0 ? addresses : ['<the address of this machine>'];
+  return [...new Set(found.filter(Boolean))];
 }
 
 /** The address this machine uses on its network. This only looks up the route, and sends nothing. */

@@ -3,19 +3,21 @@ import UIKit
 
 /// One screen of pairing: a field to fill in, and a button that asks the machine before going on.
 final class PairingStepViewController: UITableViewController {
-    /// Another way to go on, shown below the field. It gets what is typed so far.
-    typealias Alternative = (title: String, action: (String) -> Void)
+    /// Another way to go on, in a row above or below the field. It gets what is typed so far.
+    typealias Choice = (title: String, symbol: String?, action: (String) -> Void)
 
     var field: UITextField { row.field }
 
     private let help: String
     private let isComplete: (String) -> Bool
     private let submit: (String) async throws -> Void
-    private let alternative: Alternative?
+    private let above: Choice?
+    private let below: Choice?
     private lazy var row = TextFieldCell(label: label, placeholder: placeholder) { [weak self] in
         self?.updateButton()
     }
-    private let alternativeRow = UITableViewCell()
+    /// One row in each section.
+    private lazy var rows = [above.map { Self.cell(for: $0) }, row, below.map { Self.cell(for: $0) }].compactMap(\.self)
     private let label: String
     private let placeholder: String
     private let button: UIBarButtonItem
@@ -25,7 +27,7 @@ final class PairingStepViewController: UITableViewController {
         title: String, label: String, placeholder: String, help: String, button: String,
         isComplete: @escaping (String) -> Bool,
         submit: @escaping (String) async throws -> Void,
-        alternative: Alternative? = nil
+        above: Choice? = nil, below: Choice? = nil
     ) {
         self.label = label
         self.placeholder = placeholder
@@ -33,7 +35,8 @@ final class PairingStepViewController: UITableViewController {
         self.button = UIBarButtonItem(title: button)
         self.isComplete = isComplete
         self.submit = submit
-        self.alternative = alternative
+        self.above = above
+        self.below = below
         super.init(style: .insetGrouped)
         self.title = title
         self.button.style = .prominent
@@ -48,11 +51,6 @@ final class PairingStepViewController: UITableViewController {
         super.viewDidLoad()
         field.enablesReturnKeyAutomatically = true
         field.addAction(UIAction { [weak self] _ in self?.goOn() }, for: .primaryActionTriggered)
-
-        var content = UIListContentConfiguration.cell()
-        content.text = alternative?.title
-        content.textProperties.color = .tintColor
-        alternativeRow.contentConfiguration = content
         updateButton()
     }
 
@@ -68,21 +66,33 @@ final class PairingStepViewController: UITableViewController {
 
     // MARK: Rows
 
-    override func numberOfSections(in tableView: UITableView) -> Int { alternative == nil ? 1 : 2 }
+    private static func cell(for choice: Choice) -> UITableViewCell {
+        let cell = UITableViewCell()
+        var content = UIListContentConfiguration.cell()
+        content.text = choice.title
+        content.textProperties.color = .tintColor
+        content.image = choice.symbol.flatMap(UIImage.init(systemName:))
+        cell.contentConfiguration = content
+        return cell
+    }
+
+    override func numberOfSections(in tableView: UITableView) -> Int { rows.count }
 
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { 1 }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        indexPath.section == 0 ? row : alternativeRow
+        rows[indexPath.section]
     }
 
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-        section == 0 ? help : nil
+        rows[section] == row ? help : nil
     }
 
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
-        if indexPath.section == 1, task == nil { alternative?.action(field.text ?? "") }
+        guard task == nil, rows[indexPath.section] != row else { return }
+        let choice = indexPath.section == 0 ? above : below
+        choice?.action(field.text ?? "")
     }
 
     // MARK: Going on
@@ -93,11 +103,17 @@ final class PairingStepViewController: UITableViewController {
 
     private func goOn() {
         let typed = field.text ?? ""
-        guard task == nil, isComplete(typed) else { return }
+        guard isComplete(typed) else { return }
+        run { [submit] in try await submit(typed) }
+    }
+
+    /// Shows that Shoji is busy until `work` is done, and what went wrong if it fails.
+    func run(_ work: @escaping () async throws -> Void) {
+        guard task == nil else { return }
         show(isBusy: true)
         task = Task {
             do {
-                try await submit(typed)
+                try await work()
             } catch is CancellationError {
                 // The user has left this screen.
             } catch {
@@ -112,6 +128,7 @@ final class PairingStepViewController: UITableViewController {
         field.isEnabled = !isBusy
         guard isBusy else {
             navigationItem.rightBarButtonItem = button
+            updateButton()
             return
         }
         let spinner = UIActivityIndicatorView(style: .medium)

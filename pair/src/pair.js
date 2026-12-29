@@ -5,6 +5,7 @@ import { reachableAddresses } from './addresses.js';
 import { Invitation } from './invitation.js';
 import { Problem } from './problem.js';
 import { findHostKeys } from './ssh.js';
+import { welcome } from './welcome.js';
 
 const minutes = 10;
 
@@ -17,20 +18,6 @@ function readPort() {
   }
   if (!/^\d+$/.test(port) || port < 1 || port > 65535) throw new Problem(`${port} isn't a port number.`);
   return Number(port);
-}
-
-function show(invitation, user, addresses, port) {
-  const suffix = port === 22 ? '' : `:${port}`;
-  const servers = addresses.map((address, index) => {
-    return `  ${index === 0 ? 'Server' : 'or    '}   ${user}@${address}${suffix}`;
-  });
-  console.log(`
-In Shoji, tap + and enter:
-
-${servers.join('\n')}
-  Code     ${invitation.code.replace(/^.{5}/, '$&-')}
-
-Waiting ${minutes} minutes for your device. Press Ctrl+C to stop.`);
 }
 
 async function pair() {
@@ -46,7 +33,8 @@ async function pair() {
   process.on('exit', () => invitation.close());
 
   await invitation.open();
-  show(invitation, user, await reachableAddresses(), port);
+  const addresses = await reachableAddresses();
+  console.log(welcome({ code: invitation.code, user, port, addresses, minutes }, process.stdout));
   const device = await invitation.accepted;
   console.log(`\nPaired with ${device}. It can sign in with its own key from now on.`);
 }
