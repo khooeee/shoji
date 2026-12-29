@@ -3,41 +3,13 @@ package com.khooeee.shoji.session
 import android.os.Handler
 import android.os.Looper
 import com.khooeee.shoji.data.HostProfile
-import com.khooeee.shoji.data.SignIn
-import com.khooeee.shoji.ssh.ShellState
 import com.khooeee.shoji.ssh.SshShell
-import com.khooeee.shoji.ssh.serverLogin
 import com.termux.terminal.TerminalSession
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-
-data class OpenSession(
-    val id: String,
-    val hostProfileId: String,
-    val title: String,
-    val host: String,
-    val port: Int,
-    val username: String,
-    val shell: SshShell,
-    /** What the shell calls itself, or nothing. Some programs change it many times a second. */
-    val shellTitle: MutableStateFlow<String> = MutableStateFlow(""),
-    @Volatile var terminalSession: TerminalSession? = null,
-) {
-    val login: String get() = serverLogin(username, host, port)
-}
-
-data class PendingOpen(
-    val hostProfileId: String,
-    val title: String,
-    val host: String,
-    val port: Int,
-    val username: String,
-    val signIn: SignIn,
-    val startupCommand: String? = null,
-)
 
 /**
  * App-scoped registry of live SSH sessions. Survives leaving the session screen.
@@ -60,16 +32,13 @@ class SessionManager {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val idleRunnables = mutableMapOf<String, Runnable>()
 
-    fun queueOpen(profile: HostProfile) {
-        _pendingOpen.value = PendingOpen(
-            hostProfileId = profile.id,
-            title = profile.name,
-            host = profile.host,
-            port = profile.port,
-            username = profile.username,
-            signIn = profile.signIn,
-            startupCommand = profile.startupCommand,
-        )
+    fun queueOpen(server: HostProfile) {
+        _pendingOpen.value = PendingOpen(server)
+    }
+
+    /** Connects a session again that ended with a problem, with what is known about its [server] now. */
+    fun queueRetry(session: OpenSession, server: HostProfile) {
+        _pendingOpen.value = PendingOpen(server, retry = session)
     }
 
     fun consumePending(): PendingOpen? {
@@ -170,11 +139,8 @@ class SessionManager {
     ): OpenSession {
         val open = OpenSession(
             id = UUID.randomUUID().toString(),
-            hostProfileId = pending.hostProfileId,
-            title = uniqueTitle(pending.title),
-            host = pending.host,
-            port = pending.port,
-            username = pending.username,
+            server = pending.server,
+            title = uniqueTitle(pending.server.name),
             shell = shell,
             terminalSession = terminalSession,
         )
@@ -182,6 +148,12 @@ class SessionManager {
         _activeId.value = open.id
         onSessionActivity(open.id)
         return open
+    }
+
+    /** A session connects to [server] again, which may have changed since the session opened. */
+    fun update(id: String, server: HostProfile) {
+        _sessions.update { list -> list.map { if (it.id == id) it.copy(server = server) else it } }
+        onSessionActivity(id)
     }
 
     fun disconnect(id: String) {
@@ -199,10 +171,9 @@ class SessionManager {
         disconnect(id)
     }
 
-    /** Remote shell exited or transport closed. Closes the tab, unless there is a problem to show. */
+    /** The shell has ended, or the user closed it. After a problem, a session stays until the user decides. */
     fun onTerminalFinished(terminal: TerminalSession) {
-        val open = _sessions.value.find { it.terminalSession === terminal } ?: return
-        if (open.shell.state.value !is ShellState.Failed) remove(open.id)
+        _sessions.value.find { it.terminalSession === terminal }?.let { remove(it.id) }
     }
 
     fun onTitleChanged(terminal: TerminalSession) {
@@ -211,7 +182,7 @@ class SessionManager {
     }
 
     fun sessionCountForHost(hostProfileId: String): Int =
-        _sessions.value.count { it.hostProfileId == hostProfileId }
+        _sessions.value.count { it.server.id == hostProfileId }
 
     private fun uniqueTitle(base: String): String {
         val root = base.trim().ifEmpty { "Session" }

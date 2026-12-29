@@ -21,7 +21,7 @@ fun sessionStatus(session: OpenSession): SessionStatus {
     val shellTitle by session.shellTitle.collectAsStateWithLifecycle()
     return when (state) {
         ShellState.Connecting -> SessionStatus("Connecting…", Icons.Outlined.Sync)
-        ShellState.Connected -> SessionStatus(shellTitle.ifEmpty { session.login }, Icons.Outlined.Terminal)
+        ShellState.Connected -> SessionStatus(shellTitle.ifEmpty { session.server.login }, Icons.Outlined.Terminal)
         is ShellState.Failed -> SessionStatus("Not Connected", Icons.Outlined.WarningAmber)
     }
 }

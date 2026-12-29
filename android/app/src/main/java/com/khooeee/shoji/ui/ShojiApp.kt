@@ -55,14 +55,7 @@ fun ShojiApp() {
                 sessionManager = sessionManager,
                 serverTrust = app.serverTrust,
                 viewModel = hostListViewModel,
-                onLeaveToHosts = {
-                    if (!navController.popBackStack(Routes.Hosts, inclusive = false)) {
-                        navController.navigate(Routes.Hosts) {
-                            popUpTo(Routes.Sessions) { inclusive = true }
-                            launchSingleTop = true
-                        }
-                    }
-                },
+                onLeaveToHosts = { navController.popBackStack(Routes.Hosts, inclusive = false) },
             )
         }
     }

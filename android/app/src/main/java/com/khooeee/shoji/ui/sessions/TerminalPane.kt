@@ -21,8 +21,7 @@ import com.termux.view.TerminalViewClient
 /**
  * Shows [terminal] and types into it. Give each terminal its own pane.
  *
- * [onShortcut] gets each key pressed with Ctrl, and whether Shift is down too. It returns whether it
- * did something with it.
+ * [onKey] gets each key before the shell does, and returns whether it did something with it.
  */
 @Composable
 fun TerminalPane(
@@ -30,14 +29,14 @@ fun TerminalPane(
     sessionManager: SessionManager,
     extraKeys: ExtraKeysState,
     canTakeFocus: Boolean,
-    onShortcut: (keyCode: Int, isShift: Boolean) -> Boolean,
+    onKey: (keyCode: Int, isCtrl: Boolean, isShift: Boolean) -> Boolean,
     onOutput: () -> Unit,
     onView: (TerminalView) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val theme by rememberUpdatedState(LocalTerminalTheme.current)
     val mayFocus by rememberUpdatedState(canTakeFocus)
-    val shortcut by rememberUpdatedState(onShortcut)
+    val handleKey by rememberUpdatedState(onKey)
 
     AndroidView(
         modifier = modifier,
@@ -64,7 +63,7 @@ fun TerminalPane(
                 override fun onKeyDown(keyCode: Int, e: KeyEvent, session: TerminalSession): Boolean {
                     val isCtrl = e.isCtrlPressed || base.readControlKey()
                     val isShift = e.isShiftPressed || base.readShiftKey()
-                    if (!isCtrl || !shortcut(keyCode, isShift)) return base.onKeyDown(keyCode, e, session)
+                    if (!handleKey(keyCode, isCtrl, isShift)) return base.onKeyDown(keyCode, e, session)
                     extraKeys.consumeOneShot()
                     return true
                 }

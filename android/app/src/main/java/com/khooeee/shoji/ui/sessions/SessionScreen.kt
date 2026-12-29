@@ -1,12 +1,17 @@
 package com.khooeee.shoji.ui.sessions
 
-import android.view.KeyEvent
+import android.view.KeyEvent.KEYCODE_ENTER
+import android.view.KeyEvent.KEYCODE_F
+import android.view.KeyEvent.KEYCODE_N
+import android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
+import android.view.KeyEvent.KEYCODE_R
+import android.view.KeyEvent.KEYCODE_TAB
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -14,7 +19,6 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,6 +35,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.nativeKeyCode
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.khooeee.shoji.data.SignIn
@@ -39,6 +44,7 @@ import com.khooeee.shoji.session.PendingOpen
 import com.khooeee.shoji.session.SessionManager
 import com.khooeee.shoji.ssh.Login
 import com.khooeee.shoji.ssh.ServerTrust
+import com.khooeee.shoji.ssh.ShellState
 import com.khooeee.shoji.terminal.ExtraKeysState
 import com.khooeee.shoji.terminal.rememberSoftKeyboardVisible
 import com.khooeee.shoji.ui.HostListViewModel
@@ -46,6 +52,8 @@ import com.khooeee.shoji.ui.components.ExtraKeysBar
 import com.khooeee.shoji.ui.components.RenameSessionDialog
 import com.khooeee.shoji.ui.theme.LocalTerminalTheme
 import com.termux.view.TerminalView
+
+private val enterKeys = setOf(KEYCODE_ENTER, KEYCODE_NUMPAD_ENTER)
 
 /** The terminal of the active session, with the ways to get to the other ones. */
 @Composable
@@ -61,6 +69,9 @@ fun SessionScreen(
     val pendingOpen by sessionManager.pendingOpen.collectAsStateWithLifecycle()
     val servers by viewModel.hosts.collectAsStateWithLifecycle()
     val active = sessions.find { it.id == activeId }
+    // Keyed, so that a session never shows with the state of the one before it.
+    val state = active?.let { key(it.id) { it.shell.state.collectAsStateWithLifecycle().value } }
+    val problem = state as? ShellState.Failed
     val terminalTheme = LocalTerminalTheme.current
     val latestTheme by rememberUpdatedState(terminalTheme)
     val leaveToHosts by rememberUpdatedState(onLeaveToHosts)
@@ -75,10 +86,19 @@ fun SessionScreen(
     val showExtraKeys = rememberSoftKeyboardVisible()
 
     fun leave() {
+        // A first connection that failed leaves nothing to come back to.
+        if (problem != null && !active.shell.hasOpened) sessionManager.disconnect(active.id)
         sessionManager.clearPending()
         awaitingPasswordFor = null
         isStarting = false
         leaveToHosts()
+    }
+
+    fun retry() {
+        val session = active ?: return
+        // The user may have edited the server to fix what went wrong.
+        val server = servers?.find { it.id == session.server.id } ?: session.server
+        sessionManager.queueRetry(session, server)
     }
 
     fun closeFind() {
@@ -86,20 +106,24 @@ fun SessionScreen(
         terminalView?.requestFocus()
     }
 
-    /** What Ctrl with another key does. Returns false for keys that are for the shell. */
-    fun handleShortcut(keyCode: Int, isShift: Boolean): Boolean {
+    /** Returns false for keys that are for the shell. */
+    fun handleKey(keyCode: Int, isCtrl: Boolean, isShift: Boolean): Boolean {
         when {
-            keyCode == KeyEvent.KEYCODE_TAB -> sessionManager.selectAdjacent(forward = !isShift)
-            !isShift -> return false
-            keyCode == KeyEvent.KEYCODE_N -> leave()
-            keyCode == KeyEvent.KEYCODE_R -> renaming = sessionManager.activeSession()
-            keyCode == KeyEvent.KEYCODE_F -> find.open()
+            isCtrl && keyCode == KEYCODE_TAB -> sessionManager.selectAdjacent(forward = !isShift)
+            isCtrl && isShift && keyCode == KEYCODE_N -> leave()
+            isCtrl && isShift && keyCode == KEYCODE_R -> renaming = sessionManager.activeSession()
+            isCtrl && isShift && keyCode == KEYCODE_F -> find.open()
+            problem != null && !find.isOpen && keyCode in enterKeys -> retry()
             else -> return false
         }
         return true
     }
 
     BackHandler { if (find.isOpen) closeFind() else leave() }
+
+    // Makes room for the reason.
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(problem) { if (problem != null) keyboard?.hide() }
 
     LaunchedEffect(showExtraKeys) { if (!showExtraKeys) extraKeys.consumeOneShot() }
 
@@ -128,10 +152,10 @@ fun SessionScreen(
             sessionManager.consumePending()
             isStarting = true
             try {
-                val login = when (pending.signIn) {
+                val login = when (pending.server.signIn) {
                     SignIn.Key -> Login.DeviceKey
                     SignIn.Password ->
-                        viewModel.passwordFor(pending.hostProfileId)?.takeIf { it.isNotEmpty() }?.let(Login::Password)
+                        viewModel.passwordFor(pending.server.id)?.takeIf { it.isNotEmpty() }?.let(Login::Password)
                 }
                 if (login == null) {
                     awaitingPasswordFor = pending
@@ -145,13 +169,13 @@ fun SessionScreen(
     }
 
     LaunchedEffect(terminalTheme, sessions) {
-        sessions.forEach { session -> session.terminalSession?.let { applyTerminalScheme(it, terminalTheme) } }
+        sessions.forEach { session -> applyTerminalScheme(session.terminalSession, terminalTheme) }
     }
 
     Scaffold(
         modifier = Modifier.onPreviewKeyEvent { event ->
-            event.type == KeyEventType.KeyDown && event.isCtrlPressed &&
-                handleShortcut(event.key.nativeKeyCode, event.isShiftPressed)
+            event.type == KeyEventType.KeyDown &&
+                handleKey(event.key.nativeKeyCode, event.isCtrlPressed, event.isShiftPressed)
         },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
@@ -181,28 +205,27 @@ fun SessionScreen(
                 .padding(padding)
                 .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)),
         ) {
-            val terminal = active?.terminalSession
-            if (terminal == null) {
-                Text(
-                    if (awaitingPasswordFor != null) "Enter password to connect" else "Connecting…",
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.padding(24.dp),
-                )
-                return@Column
-            }
-            key(activeId) {
-                TerminalPane(
-                    terminal = terminal,
-                    sessionManager = sessionManager,
-                    extraKeys = extraKeys,
-                    canTakeFocus = renaming == null && !find.isOpen,
-                    onShortcut = ::handleShortcut,
-                    onOutput = find::outputChanged,
-                    onView = { terminalView = it },
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, top = 12.dp),
+            if (active == null || state == null) return@Column
+            Box(modifier = Modifier.weight(1f)) {
+                key(active.id) {
+                    TerminalPane(
+                        terminal = active.terminalSession,
+                        sessionManager = sessionManager,
+                        extraKeys = extraKeys,
+                        canTakeFocus = renaming == null && !find.isOpen,
+                        onKey = ::handleKey,
+                        onOutput = find::outputChanged,
+                        onView = { terminalView = it },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(start = 16.dp, end = 16.dp, top = 12.dp),
+                    )
+                }
+                ConnectionStatus(
+                    state = state,
+                    serverName = active.server.name,
+                    onRetry = ::retry,
+                    onClose = { sessionManager.disconnect(active.id) },
                 )
             }
             if (showExtraKeys) ExtraKeysBar(state = extraKeys, terminalView = terminalView)
@@ -211,8 +234,7 @@ fun SessionScreen(
 
     awaitingPasswordFor?.let { pending ->
         PasswordDialog(
-            username = pending.username,
-            host = pending.host,
+            server = pending.server,
             onDismiss = {
                 awaitingPasswordFor = null
                 if (sessions.isEmpty()) leaveToHosts()
