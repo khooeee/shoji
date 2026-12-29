@@ -82,8 +82,6 @@ class SessionManager {
         _pendingOpen.value = null
     }
 
-    fun label(session: OpenSession): String = session.title
-
     /** Output or input observed — clear idle and restart the quiet timer. */
     fun onTerminalActivity(terminal: TerminalSession) {
         val id = _sessions.value.find { it.terminalSession === terminal }?.id ?: return

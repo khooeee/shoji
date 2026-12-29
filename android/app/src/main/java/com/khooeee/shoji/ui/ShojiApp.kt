@@ -12,7 +12,7 @@ import androidx.navigation.compose.rememberNavController
 import com.khooeee.shoji.ShojiApplication
 import com.khooeee.shoji.ui.components.ServerTrustDialog
 import com.khooeee.shoji.ui.hosts.HostListScreen
-import com.khooeee.shoji.ui.screens.SessionScreen
+import com.khooeee.shoji.ui.sessions.SessionScreen
 
 private object Routes {
     const val Hosts = "hosts"
@@ -54,7 +54,7 @@ fun ShojiApp() {
             SessionScreen(
                 sessionManager = sessionManager,
                 serverTrust = app.serverTrust,
-                loadPassword = { id -> hostListViewModel.passwordFor(id) },
+                viewModel = hostListViewModel,
                 onLeaveToHosts = {
                     if (!navController.popBackStack(Routes.Hosts, inclusive = false)) {
                         navController.navigate(Routes.Hosts) {
