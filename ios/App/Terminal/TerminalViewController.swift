@@ -2,23 +2,26 @@ import SecureShell
 import SwiftTerm
 import UIKit
 
-/// A full-screen terminal for one session.
+/// The terminal of one session. It stays around while other screens show, and so does its output.
 final class TerminalViewController: UIViewController {
     private let session: ShellSession
+    private let navigator: SessionNavigator
     private let terminal = TerminalView(
         frame: .zero, font: .monospacedSystemFont(ofSize: 13, weight: .regular)
     )
     private let reconnectingNote = ReconnectingNote()
     private var shownState = ShellSession.State.idle
+    private var isOnScreen = false
+    private var isAskingAboutServer = false
 
-    init(session: ShellSession) {
+    init(session: ShellSession, navigator: SessionNavigator) {
         self.session = session
+        self.navigator = navigator
         super.init(nibName: nil, bundle: nil)
-        title = session.host.title
-        navigationItem.leftBarButtonItem = UIBarButtonItem(
-            systemItem: .close,
-            primaryAction: UIAction { [weak self] _ in self?.close() }
-        )
+        navigationItem.largeTitleDisplayMode = .never
+        navigationItem.titleMenuProvider = { [session, unowned navigator] _ in
+            SessionMenu.make(for: session, navigator: navigator)
+        }
     }
 
     @available(*, unavailable)
@@ -32,37 +35,41 @@ final class TerminalViewController: UIViewController {
 
         session.onOutput = { [weak self] bytes in self?.terminal.feed(byteArray: bytes[...]) }
         session.onReopen = { [weak self] in self?.terminal.feed(text: TerminalModes.reset) }
-        session.confirmTrust = { [weak self, server = session.host.server] shown, saved in
-            guard let self else { return false }
-            return await ServerTrustAlert(server: server, shown: shown, saved: saved).ask(from: self)
-        }
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
             self.applyColors()
         }
-        NotificationCenter.default.addObserver(
-            self, selector: #selector(returnedToApp),
-            name: UIApplication.willEnterForegroundNotification, object: nil
-        )
     }
 
     // By now the terminal has its real size, so the shell starts with it.
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        if session.state == .idle { session.connect() }
+        isOnScreen = true
+        switch session.state {
+        case .idle: session.connect()
+        case .connected: focusTerminal()
+        case .untrusted: askAboutServer()
+        default: break
+        }
     }
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
-        if navigationController?.isBeingDismissed == true { terminal.updateUiClosed() }
+        isOnScreen = false
+        // A first connection that failed leaves nothing to come back to.
+        if case .failed = session.state, !session.hasOpened, isMovingFromParent {
+            navigator.sessions.close(session)
+        }
     }
 
-    @objc private func returnedToApp() {
-        session.resume()
+    func sessionClosed() {
+        terminal.updateUiClosed()
     }
 
-    /// UIKit calls this again whenever the session's state changes.
+    /// UIKit calls this again whenever something it reads here changes.
     override func updateProperties() {
         super.updateProperties()
+        title = session.name
+        navigationItem.subtitle = session.shellTitle
         let state = session.state
         guard state != shownState else { return }
         shownState = state
@@ -108,19 +115,19 @@ final class TerminalViewController: UIViewController {
         reconnectingNote.isHidden = state != .reconnecting
         terminal.alpha = state == .reconnecting ? 0.5 : 1
         switch state {
-        case .idle:
+        case .idle, .ended:
             break
+        case .untrusted:
+            askAboutServer()
         case .connecting:
             var status = UIContentUnavailableConfiguration.loading()
             status.text = "Connecting to \(session.host.title)…"
             showStatus(status)
         case .connected:
             contentUnavailableConfiguration = nil
-            _ = terminal.becomeFirstResponder()
+            focusTerminal()
         case .reconnecting:
             contentUnavailableConfiguration = nil
-        case .ended:
-            close()
         case .failed(let message):
             _ = terminal.resignFirstResponder()
             var status = UIContentUnavailableConfiguration.empty()
@@ -130,8 +137,19 @@ final class TerminalViewController: UIViewController {
             status.button = .borderedProminent()
             status.button.title = "Try Again"
             status.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.session.connect() }
+            status.secondaryButton = .plain()
+            status.secondaryButton.title = "Close Session"
+            status.secondaryButtonProperties.primaryAction = UIAction { [weak self] _ in
+                guard let self else { return }
+                navigator.sessions.close(session)
+            }
             showStatus(status)
         }
+    }
+
+    /// Brings up the keyboard, unless something else is using it.
+    private func focusTerminal() {
+        if isOnScreen, presentedViewController == nil { _ = terminal.becomeFirstResponder() }
     }
 
     /// Covers the terminal lightly, so earlier output still shows through.
@@ -141,9 +159,45 @@ final class TerminalViewController: UIViewController {
         contentUnavailableConfiguration = status
     }
 
-    private func close() {
-        session.disconnect()
-        presentingViewController?.dismiss(animated: true)
+    /// Waits until this terminal is on screen, because the question needs a place to appear.
+    private func askAboutServer() {
+        guard case .untrusted(let shown, let saved) = session.state, isOnScreen, !isAskingAboutServer
+        else { return }
+        isAskingAboutServer = true
+        Task {
+            let alert = ServerTrustAlert(server: session.host.server, shown: shown, saved: saved)
+            session.answerTrust(await alert.ask(from: presentedViewController ?? self))
+            isAskingAboutServer = false
+        }
+    }
+}
+
+extension TerminalViewController: SessionCommands {
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        switch action {
+        case #selector(newSession), #selector(renameSession):
+            presentedViewController == nil
+        case #selector(showNextSession), #selector(showPreviousSession):
+            presentedViewController == nil && navigator.sessions.all.count > 1
+        default:
+            super.canPerformAction(action, withSender: sender)
+        }
+    }
+
+    func newSession(_ sender: Any?) {
+        navigator.showList()
+    }
+
+    func renameSession(_ sender: Any?) {
+        present(RenameSessionAlert.make(for: session), animated: true)
+    }
+
+    func showNextSession(_ sender: Any?) {
+        navigator.sessions.neighbor(of: session, offset: 1).map(navigator.show)
+    }
+
+    func showPreviousSession(_ sender: Any?) {
+        navigator.sessions.neighbor(of: session, offset: -1).map(navigator.show)
     }
 }
 
@@ -157,7 +211,7 @@ extension TerminalViewController: TerminalViewDelegate {
     }
 
     func setTerminalTitle(source: TerminalView, title: String) {
-        navigationItem.subtitle = title
+        session.shellTitle = title
     }
 
     func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}

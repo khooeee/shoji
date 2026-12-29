@@ -1,13 +1,16 @@
+import Foundation
 import LocalAuthentication
 import Observation
 import SecureShell
 
 /// One terminal on a host: signs in, checks the server, and connects again when the connection is lost.
 @Observable
-final class ShellSession {
+final class ShellSession: Identifiable {
     enum State: Equatable {
         case idle
         case connecting
+        /// The server isn't known, or isn't the one saved. Waits for `answerTrust`.
+        case untrusted(ServerIdentity, saved: ServerIdentity?)
         case connected
         /// The connection was lost, and Shoji is trying to get it back.
         case reconnecting
@@ -15,11 +18,17 @@ final class ShellSession {
         case failed(String)
     }
 
-    let host: Host
+    let id = UUID()
+    var name: String
+    /// What the shell calls itself, or nothing.
+    var shellTitle = ""
+    private(set) var host: Host
     private(set) var state = State.idle
+    /// Whether there has been a shell, so there is something to come back to.
+    private(set) var hasOpened = false
 
-    /// Asks the user whether to trust the shown identity, given the saved one if there is any.
-    @ObservationIgnored var confirmTrust: (ServerIdentity, ServerIdentity?) async -> Bool = { _, _ in false }
+    /// The shell has ended, or the user decided against the server.
+    @ObservationIgnored var onEnd: () -> Void = {}
     @ObservationIgnored var onOutput: ([UInt8]) -> Void = { _ in }
     /// A new shell is about to write after the output of a lost one.
     @ObservationIgnored var onReopen: () -> Void = {}
@@ -27,30 +36,45 @@ final class ShellSession {
         didSet { if size != oldValue { input?.yield(.resize(size)) } }
     }
 
-    @ObservationIgnored private let unlocker: LoginUnlocker
+    @ObservationIgnored private let hosts: HostStore
     @ObservationIgnored private let knownServers: KnownServers
     @ObservationIgnored private var input: AsyncStream<ShellInput>.Continuation?
     @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var trustAnswer: CheckedContinuation<Bool, Never>?
 
     /// Kept while the session is open, so that reconnecting doesn't ask for Face ID again.
     @ObservationIgnored private var login: ShellLogin?
     @ObservationIgnored private var retries = RetryPlan()
-    @ObservationIgnored private var hasOpened = false
     /// When the current shell opened, or `nil` while there is none.
     @ObservationIgnored private var openedAt: ContinuousClock.Instant?
     @ObservationIgnored private var failureMayPass = false
 
-    init(host: Host, hosts: HostStore, knownServers: KnownServers) {
+    init(host: Host, name: String, hosts: HostStore, knownServers: KnownServers) {
         self.host = host
-        unlocker = LoginUnlocker(hosts: hosts)
+        self.name = name
+        self.hosts = hosts
         self.knownServers = knownServers
     }
 
     func connect() {
-        guard ![.connecting, .connected, .reconnecting].contains(state) else { return }
+        switch state {
+        case .idle, .failed: break
+        default: return
+        }
+        useLatestHost()
         state = hasOpened ? .reconnecting : .connecting
         retries = RetryPlan()
-        task = Task { state = await result() }
+        task = Task {
+            state = await result()
+            if state == .ended { onEnd() }
+        }
+    }
+
+    /// The user may have edited the server to fix what went wrong.
+    private func useLatestHost() {
+        guard let latest = hosts.host(host.id), latest != host else { return }
+        host = latest
+        login = nil
     }
 
     /// Call this when the user returns to the app. iOS may have dropped the connection meanwhile,
@@ -71,6 +95,12 @@ final class ShellSession {
 
     func disconnect() {
         task?.cancel()
+        answerTrust(false)
+    }
+
+    func answerTrust(_ isTrusted: Bool) {
+        trustAnswer?.resume(returning: isTrusted)
+        trustAnswer = nil
     }
 
     func send(_ bytes: [UInt8]) {
@@ -116,7 +146,7 @@ final class ShellSession {
 
     /// Returns `false` when the user just decided to trust the server, so it is time to try again.
     private func runShell() async throws -> Bool {
-        let login = if let login { login } else { try await unlocker.login(for: host) }
+        let login = if let login { login } else { try await LoginUnlocker(hosts: hosts).login(for: host) }
         self.login = login
 
         let (stream, continuation) = AsyncStream.makeStream(of: ShellInput.self)
@@ -133,7 +163,10 @@ final class ShellSession {
             }
             return true
         } catch ShellProblem.untrustedServer(let shown) {
-            guard await confirmTrust(shown, saved) else { throw CancellationError() }
+            try Task.checkCancellation()
+            state = .untrusted(shown, saved: saved)
+            guard await withCheckedContinuation({ trustAnswer = $0 }) else { throw CancellationError() }
+            state = hasOpened ? .reconnecting : .connecting
             try knownServers.trust(shown, for: host.server)
             return false
         }

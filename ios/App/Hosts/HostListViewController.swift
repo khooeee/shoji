@@ -1,15 +1,14 @@
 import UIKit
 
-/// The first screen: the user's servers. Tapping one connects to it.
+/// The first screen: open sessions to go back to, and servers to open a new one on.
 final class HostListViewController: UITableViewController {
-    private let hosts: HostStore
-    private let knownServers: KnownServers
-    private lazy var rows = makeRows()
-    private var shownHosts: [Host]?
+    private let navigator: SessionNavigator
+    private var hosts: HostStore { navigator.hosts }
+    private var sessions: OpenSessions { navigator.sessions }
+    private lazy var rows = HostListRows(table: tableView)
 
-    init(hosts: HostStore, knownServers: KnownServers) {
-        self.hosts = hosts
-        self.knownServers = knownServers
+    init(navigator: SessionNavigator) {
+        self.navigator = navigator
         super.init(style: .insetGrouped)
         title = "Shoji"
         navigationItem.rightBarButtonItem = UIBarButtonItem(
@@ -23,24 +22,19 @@ final class HostListViewController: UITableViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "host")
         tableView.dataSource = rows
     }
 
-    /// UIKit calls this again whenever the list of hosts changes.
+    /// UIKit calls this again whenever a server or an open session changes.
     override func updateProperties() {
         super.updateProperties()
-        guard hosts.hosts != shownHosts else { return }
-        shownHosts = hosts.hosts
-
-        let ids = hosts.hosts.map(\.id)
-        let old = Set(rows.snapshot().itemIdentifiers)
-        var snapshot = NSDiffableDataSourceSnapshot<Int, Host.ID>()
-        snapshot.appendSections([0])
-        snapshot.appendItems(ids)
-        snapshot.reconfigureItems(ids.filter(old.contains))
-        rows.apply(snapshot, animatingDifferences: view.window != nil)
-        contentUnavailableConfiguration = ids.isEmpty ? emptyList : nil
+        rows.show(
+            sessions: sessions.all.map(HostListRow.init),
+            servers: hosts.hosts.map(HostListRow.init),
+            animated: view.window != nil
+        )
+        let isEmpty = sessions.all.isEmpty && hosts.hosts.isEmpty
+        contentUnavailableConfiguration = isEmpty ? emptyList : nil
     }
 
     private var emptyList: UIContentUnavailableConfiguration {
@@ -54,46 +48,56 @@ final class HostListViewController: UITableViewController {
         return empty
     }
 
-    private func makeRows() -> UITableViewDiffableDataSource<Int, Host.ID> {
-        UITableViewDiffableDataSource(tableView: tableView) { [hosts] table, indexPath, id in
-            let cell = table.dequeueReusableCell(withIdentifier: "host", for: indexPath)
-            var content = UIListContentConfiguration.subtitleCell()
-            content.text = hosts.host(id)?.title
-            content.secondaryText = hosts.host(id)?.subtitle
-            content.secondaryTextProperties.color = .secondaryLabel
-            content.image = UIImage(systemName: "terminal")
-            cell.contentConfiguration = content
-            return cell
-        }
-    }
-
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
-        guard let host = host(at: indexPath) else { return }
-        let session = ShellSession(host: host, hosts: hosts, knownServers: knownServers)
-        let navigation = UINavigationController(rootViewController: TerminalViewController(session: session))
-        navigation.modalPresentationStyle = .fullScreen
-        present(navigation, animated: true)
+        if let session = session(at: indexPath) {
+            navigator.show(session)
+        } else if let host = host(at: indexPath) {
+            navigator.open(host)
+        }
     }
 
     override func tableView(
         _ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath
     ) -> UISwipeActionsConfiguration? {
-        guard let host = host(at: indexPath) else { return nil }
-        let delete = UIContextualAction(style: .destructive, title: "Delete") { [weak self] _, _, done in
-            done(self?.delete(host) ?? false)
+        let actions: [UIContextualAction]
+        if let session = session(at: indexPath) {
+            actions = [
+                action("Close", .destructive) { $0.sessions.close(session) },
+                action("Rename") { $0.present(RenameSessionAlert.make(for: session), animated: true) },
+            ]
+        } else if let host = host(at: indexPath) {
+            actions = [
+                action("Delete", .destructive) { $0.delete(host) },
+                action("Edit") { $0.edit(host) },
+            ]
+        } else {
+            return nil
         }
-        let edit = UIContextualAction(style: .normal, title: "Edit") { [weak self] _, _, done in
-            self?.edit(host)
-            done(true)
+        let configuration = UISwipeActionsConfiguration(actions: actions)
+        configuration.performsFirstActionWithFullSwipe = false
+        return configuration
+    }
+
+    private func action(
+        _ title: String, _ style: UIContextualAction.Style = .normal,
+        perform: @escaping (HostListViewController) -> Void
+    ) -> UIContextualAction {
+        UIContextualAction(style: style, title: title) { [weak self] _, _, done in
+            if let self { perform(self) }
+            // The list itself removes the row, so a failed delete leaves it in place.
+            done(style == .normal)
         }
-        let actions = UISwipeActionsConfiguration(actions: [delete, edit])
-        actions.performsFirstActionWithFullSwipe = false
-        return actions
+    }
+
+    private func session(at indexPath: IndexPath) -> ShellSession? {
+        guard case .session(let id) = rows.itemIdentifier(for: indexPath) else { return nil }
+        return sessions.all.first { $0.id == id }
     }
 
     private func host(at indexPath: IndexPath) -> Host? {
-        rows.itemIdentifier(for: indexPath).flatMap(hosts.host)
+        guard case .host(let id) = rows.itemIdentifier(for: indexPath) else { return nil }
+        return hosts.host(id)
     }
 
     private func edit(_ host: Host) {
@@ -101,13 +105,11 @@ final class HostListViewController: UITableViewController {
         present(UINavigationController(rootViewController: editor), animated: true)
     }
 
-    private func delete(_ host: Host) -> Bool {
+    private func delete(_ host: Host) {
         do {
             try hosts.delete(host.id)
-            return true
         } catch {
             show(error, title: "Couldn’t Delete \(host.title)")
-            return false
         }
     }
 }
