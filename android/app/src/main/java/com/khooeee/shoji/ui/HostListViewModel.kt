@@ -87,5 +87,7 @@ class HostListViewModel(private val app: ShojiApplication) : AndroidViewModel(ap
         }
     }
 
+    fun hasPassword(hostId: String): Boolean = repository.hasPassword(hostId)
+
     suspend fun passwordFor(hostId: String): String? = repository.getPassword(hostId)
 }

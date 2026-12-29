@@ -22,11 +22,10 @@ class HostRepository(context: Context) {
     private val vault = PasswordVault(appContext)
 
     val hosts: Flow<List<HostProfile>> = appContext.hostDataStore.data.map { prefs ->
-        decode(prefs[hostsKey].orEmpty()).map { host ->
-            host.copy(hasPassword = vault.has(host.id))
-        }
+        decode(prefs[hostsKey].orEmpty())
     }
 
+    /** Without a [password], the saved one stays. */
     suspend fun upsert(profile: HostProfile, password: String?) {
         withContext(Dispatchers.IO) {
             if (password != null) {
@@ -35,11 +34,10 @@ class HostRepository(context: Context) {
             appContext.hostDataStore.edit { prefs ->
                 val current = decode(prefs[hostsKey].orEmpty()).toMutableList()
                 val index = current.indexOfFirst { it.id == profile.id }
-                val stored = profile.copy(hasPassword = false)
                 if (index >= 0) {
-                    current[index] = stored
+                    current[index] = profile
                 } else {
-                    current.add(0, stored)
+                    current.add(0, profile)
                 }
                 prefs[hostsKey] = encode(current)
             }
@@ -55,6 +53,8 @@ class HostRepository(context: Context) {
             }
         }
     }
+
+    fun hasPassword(hostId: String): Boolean = vault.has(hostId)
 
     suspend fun getPassword(hostId: String): String? = withContext(Dispatchers.IO) {
         vault.get(hostId)

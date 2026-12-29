@@ -25,13 +25,13 @@ fun ServerRow(
 ) {
     ListRow(
         icon = Icons.Outlined.Dns,
-        title = server.name,
+        title = server.title,
         subtitle = server.login,
         isSelected = isSelected,
         onClick = onOpen,
         modifier = modifier,
     ) {
-        RowMenu(label = "Options for ${server.name}", isOpen = isMenuOpen, onOpenChange = onMenu) {
+        RowMenu(label = "Options for ${server.title}", isOpen = isMenuOpen, onOpenChange = onMenu) {
             MenuItem("Edit…", Icons.Outlined.Edit, onEdit)
             MenuItem("Delete…", Icons.Outlined.Delete, onDelete)
         }
