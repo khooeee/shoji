@@ -45,6 +45,7 @@ final class HostEditorViewController: UITableViewController {
         username.field.textContentType = .username
         password.field.textContentType = .password
         password.field.isSecureTextEntry = true
+        startCommand.suggest(Host.suggestedStartCommands, label: "Suggested Start Commands")
         showCopyKey(title: "Copy Public Key")
         updateSave()
     }
@@ -73,8 +74,8 @@ final class HostEditorViewController: UITableViewController {
         switch section {
         case 1: signInFooter
         case 2:
-            "Runs each time Shoji connects. For example, tmux new -A -s main brings you back to "
-                + "where you were."
+            "Runs each time Shoji connects. tmux new -As session brings you back to where you were, "
+                + "if the server has tmux."
         default: nil
         }
     }

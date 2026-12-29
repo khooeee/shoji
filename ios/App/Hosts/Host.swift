@@ -3,6 +3,9 @@ import SecureShell
 
 /// A server the user has added. Its password is in the Keychain, never here.
 nonisolated struct Host: Codable, Hashable, Identifiable {
+    /// Ready-made start commands to choose from.
+    static let suggestedStartCommands = ["tmux new -As session"]
+
     enum SignIn: String, Codable {
         case password
         case key

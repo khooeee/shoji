@@ -13,7 +13,7 @@ The Android app lives in [`android/`](android), the iPhone and iPad app in [`ios
 - Sign in with a password, or with a key that is made on the device and never leaves it
 - Checks each server's identity: asks the first time you connect, and warns you if it changes
 - Says why a connection failed or was lost, and tries again when you ask. Earlier output stays on screen
-- Customize start command per server (e.g. `cd ~/code && tmux`)
+- Optional start command per server: type your own (e.g. `cd ~/code && tmux`) or pick `tmux new -As session` from the menu
 - Open sessions and servers together on the first screen. The **⋮** on each one renames, closes, edits or deletes it
 - Servers & sessions can be reordered by dragging
 - Double press the session tab to rename it
@@ -31,7 +31,7 @@ The Android app lives in [`android/`](android), the iPhone and iPad app in [`ios
 - Multiple concurrent sessions: go back to the server list or tap the title to switch, rename or close them
 - Sign in with a password, or with a key that stays on the device and works while the device is unlocked
 - Checks each server's identity: asks the first time you connect, and warns you if it changes
-- Optional start command per server (e.g. `tmux new -A -s main`)
+- Optional start command per server: type your own or pick `tmux new -As session` from the menu
 - Connects again by itself when you return to the app or change networks, and runs the start command again. Earlier output stays on screen
 - Pinch to change the text size, for all sessions at once
 - Follows light and dark mode

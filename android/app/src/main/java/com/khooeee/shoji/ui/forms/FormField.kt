@@ -40,7 +40,10 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
-/** A row of a [FormGroup] with a label on the left and the text to edit on the right. */
+/**
+ * A row of a [FormGroup] with a label on the left and the text to edit on the right. A [menu] button can
+ * follow the text.
+ */
 @Composable
 fun FormField(
     label: String,
@@ -52,6 +55,7 @@ fun FormField(
     capitalization: KeyboardCapitalization = KeyboardCapitalization.None,
     isEnabled: Boolean = true,
     focus: FocusRequester = remember { FocusRequester() },
+    menu: (@Composable () -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val style = MaterialTheme.typography.bodyLarge.copy(color = scheme.onSurface)
@@ -64,7 +68,8 @@ fun FormField(
             .fillMaxWidth()
             .pointerInput(focus) { detectTapGestures { focus.requestFocus() } }
             .heightIn(min = 52.dp)
-            .padding(horizontal = 16.dp),
+            // The button has its own space around the icon.
+            .padding(start = 16.dp, end = if (menu == null) 16.dp else 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -108,5 +113,6 @@ fun FormField(
                     isEnter
                 },
         )
+        menu?.invoke()
     }
 }

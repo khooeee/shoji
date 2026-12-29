@@ -107,10 +107,13 @@ fun ServerEditor(
             }
         }
         FormGroup(
-            footer = "Runs each time Shoji connects. For example, tmux new -A -s main brings you back to " +
-                "where you were.",
+            footer = "Runs each time Shoji connects. tmux new -As session brings you back to where you were, " +
+                "if the server has tmux.",
         ) {
-            FormField("Start Command", startCommand, { startCommand = it }, "Optional", ::save)
+            FormField(
+                "Start Command", startCommand, { startCommand = it }, "Optional", ::save,
+                menu = { StartCommandMenu(onChoose = { startCommand = it }) },
+            )
         }
     }
 }
