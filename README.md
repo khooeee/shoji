@@ -30,6 +30,7 @@ The Android app lives in [`android/`](android), and the iPhone and iPad app in [
 - Checks each server's identity: asks the first time you connect, and warns you if it changes
 - Optional start command per server (e.g. `tmux new -A -s main`)
 - Connects again by itself when you return to the app or change networks, and runs the start command again. Earlier output stays on screen
+- Pinch to change the text size, for all sessions at once
 - Follows light and dark mode
 - Keyboard shortcuts, also in the iPad's menu bar
   - Ctrl+Tab / Ctrl+Shift+Tab to cycle sessions

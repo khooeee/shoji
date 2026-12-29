@@ -6,9 +6,7 @@ import UIKit
 final class TerminalViewController: UIViewController {
     private let session: ShellSession
     private let navigator: SessionNavigator
-    private let terminal = TerminalView(
-        frame: .zero, font: .monospacedSystemFont(ofSize: 13, weight: .regular)
-    )
+    private let terminal = TerminalView(frame: .zero, font: nil)
     private let reconnectingNote = ReconnectingNote()
     private var shownState = ShellSession.State.idle
     private var isOnScreen = false
@@ -70,6 +68,9 @@ final class TerminalViewController: UIViewController {
         super.updateProperties()
         title = session.name
         navigationItem.subtitle = session.shellTitle
+        let font = UIFont.monospacedSystemFont(ofSize: CGFloat(navigator.textSize.points), weight: .regular)
+        if terminal.font != font { terminal.font = font }
+
         let state = session.state
         guard state != shownState else { return }
         shownState = state
@@ -82,6 +83,7 @@ final class TerminalViewController: UIViewController {
         // Programs often pick colors for a dark screen. This keeps them readable on a light one.
         terminal.minimumContrastRatio = 4.5
         applyColors()
+        terminal.addGestureRecognizer(TextSizePinch(navigator.textSize))
 
         terminal.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(terminal)
