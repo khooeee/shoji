@@ -19,13 +19,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.khooeee.shoji.data.HostProfile
 import com.khooeee.shoji.ui.components.hostFieldColors
 
 /** Asks for a password that isn't saved. */
 @Composable
 fun PasswordDialog(
-    username: String,
-    host: String,
+    server: HostProfile,
     onDismiss: () -> Unit,
     onConnect: (String) -> Unit,
 ) {
@@ -37,7 +37,7 @@ fun PasswordDialog(
         text = {
             Column {
                 Text(
-                    "Sign in as $username@$host",
+                    "Sign in as ${server.login}",
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(bottom = 12.dp),
                 )

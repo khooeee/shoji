@@ -22,17 +22,14 @@ import net.schmizz.sshj.SSHClient
 import net.schmizz.sshj.connection.channel.direct.Session.Shell
 
 /**
- * A login and shell on one server, shown in one [TerminalSession].
+ * A login and shell on one server, shown in one [TerminalSession]. After a problem it stays around, so
+ * that it can connect again below the earlier output.
  *
  * sshj blocks, so everything runs on [Dispatchers.IO]. Typing and resizing can happen at any time,
  * including while the user decides whether to trust the server, and are passed on once the shell is up.
  */
 class SshShell(
-    private val host: String,
-    private val port: Int,
-    private val username: String,
-    private val login: Login,
-    private val openingInput: String,
+    private val firstTarget: ShellTarget,
     private val trust: ServerTrust,
 ) : TerminalTransport {
 
@@ -48,8 +45,10 @@ class SshShell(
     @Volatile
     private var client: SSHClient? = null
 
+    /** Whether there has been a shell, so there is something to come back to. */
     @Volatile
-    private var loggedIn = false
+    var hasOpened = false
+        private set
 
     private val _state = MutableStateFlow<ShellState>(ShellState.Connecting)
     val state: StateFlow<ShellState> = _state.asStateFlow()
@@ -57,23 +56,40 @@ class SshShell(
     override fun start(session: TerminalSession, columns: Int, rows: Int, cellWidthPixels: Int, cellHeightPixels: Int) {
         terminal = session
         updateSize(columns, rows, cellWidthPixels, cellHeightPixels)
+        connect(session, firstTarget)
+    }
+
+    /** Connects again after a problem. The user may have changed the server's settings meanwhile. */
+    fun retry(target: ShellTarget) {
+        val session = terminal ?: return
+        if (state.value !is ShellState.Failed) return
+        // What was typed as the connection broke was meant for the old shell.
+        while (typed.tryReceive().isSuccess) Unit
+        connect(session, target)
+    }
+
+    private fun connect(session: TerminalSession, target: ShellTarget) {
+        _state.value = ShellState.Connecting
         scope.launch {
             try {
-                run(session)
+                run(session, target)
             } catch (e: Exception) {
                 // Closing the tab breaks the connection too, but that isn't a problem to report.
                 ensureActive()
-                val what = if (loggedIn) "Connection lost" else "Couldn't connect"
-                val allowedLogins = client?.userAuth?.allowedMethods.orEmpty()
-                val why = describeConnectionProblem(e, host, port, login, allowedLogins)
-                session.show("\r\n$what: $why\r\n")
-                _state.value = ShellState.Failed("$what: $why")
+                val broken = client
+                val allowedLogins = broken?.userAuth?.allowedMethods.orEmpty()
+                val why = describeConnectionProblem(e, target.host, target.port, target.login, allowedLogins)
+                val wasOpen = state.value == ShellState.Connected
+                _state.value = ShellState.Failed(if (wasOpen) "Connection lost: $why" else why)
+                broken?.disconnectQuietly()
+                return@launch
             }
             close()
         }
     }
 
     override fun write(data: ByteArray, offset: Int, count: Int) {
+        if (state.value is ShellState.Failed) return
         typed.trySend(data.copyOfRange(offset, offset + count))
     }
 
@@ -91,11 +107,9 @@ class SshShell(
         CoroutineScope(Dispatchers.IO).launch { open.disconnectQuietly() }
     }
 
-    private suspend fun run(session: TerminalSession) {
-        session.show("Connecting to $host:$port…\r\n")
-        val ssh = connect() ?: return
-        ssh.logIn()
-        loggedIn = true
+    private suspend fun run(session: TerminalSession, target: ShellTarget) {
+        val ssh = reach(target) ?: return
+        ssh.logIn(target)
         // Started here because sshj would otherwise send the first one in the middle of the handshake.
         ssh.connection.keepAlive.apply {
             keepAliveInterval = KEEP_ALIVE_SECONDS
@@ -107,9 +121,11 @@ class SshShell(
             allocatePTY("xterm-256color", size.columns, size.rows, size.widthPx, size.heightPx, emptyMap())
             startShell()
         }
+        if (hasOpened) TerminalModes.RESET.toByteArray().let { session.processToEmulator(it, it.size) }
+        hasOpened = true
         _state.value = ShellState.Connected
         coroutineScope {
-            launch { sendTyping(shell.outputStream) }
+            launch { sendTyping(shell.outputStream, target.openingInput) }
             launch { sendResizes(shell, from = size) }
             showOutput(shell, session)
             coroutineContext.cancelChildren()
@@ -117,8 +133,8 @@ class SshShell(
     }
 
     /** Connects to a server the user trusts, or returns null if they don't trust it. This doesn't log in. */
-    private suspend fun connect(): SSHClient? {
-        val address = ServerIdentity.address(host, port)
+    private suspend fun reach(target: ShellTarget): SSHClient? {
+        val address = ServerIdentity.address(target.host, target.port)
         while (true) {
             val check = ServerKeyCheck(address, trust.savedIdentity(address))
             val attempt = SSHClient().apply {
@@ -127,7 +143,7 @@ class SshShell(
             }
             client = attempt
             try {
-                attempt.connect(host, port)
+                attempt.connect(target.host, target.port)
                 // close() may have run before there was a connection for it to end.
                 currentCoroutineContext().ensureActive()
                 return attempt
@@ -139,12 +155,12 @@ class SshShell(
         }
     }
 
-    private fun SSHClient.logIn() = when (login) {
-        is Login.Password -> authPassword(username, login.password)
-        Login.DeviceKey -> auth(username, StoredKeyLogin(DeviceKey.loadOrCreate()))
+    private fun SSHClient.logIn(target: ShellTarget) = when (val login = target.login) {
+        is Login.Password -> authPassword(target.username, login.password)
+        Login.DeviceKey -> auth(target.username, StoredKeyLogin(DeviceKey.loadOrCreate()))
     }
 
-    private suspend fun sendTyping(toServer: OutputStream) {
+    private suspend fun sendTyping(toServer: OutputStream, openingInput: String) {
         toServer.write(openingInput.toByteArray())
         toServer.flush()
         for (bytes in typed) {
@@ -166,10 +182,6 @@ class SshShell(
         val chunk = ByteArray(16 * 1024)
         generateSequence { shell.inputStream.read(chunk).takeIf { it >= 0 } }
             .forEach { length -> session.processToEmulator(chunk, length) }
-    }
-
-    private fun TerminalSession.show(message: String) {
-        message.toByteArray().let { processToEmulator(it, it.size) }
     }
 
     private fun SSHClient.disconnectQuietly() {
