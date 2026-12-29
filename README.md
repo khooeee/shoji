@@ -9,7 +9,7 @@ The Android app lives in [`android/`](android), the iPhone and iPad app in [`ios
 ## Android features
 
 - Pair with a Linux machine by typing a short code
-- Multiple concurrent sessions
+- Multiple concurrent sessions: tap the title to switch, rename or close them, or to open a new one. With two or more, they also show as tabs
 - Sign in with a password, or with a key that is made on the device and never leaves it
 - Checks each server's identity: asks the first time you connect, and warns you if it changes
 - Customize start command per server (e.g. `cd ~/code && tmux`)
