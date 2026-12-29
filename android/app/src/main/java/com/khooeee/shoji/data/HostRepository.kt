@@ -60,11 +60,14 @@ class HostRepository(context: Context) {
         vault.get(hostId)
     }
 
-    /** Persist a new host order (ids must match the current set). */
-    suspend fun reorder(ordered: List<HostProfile>) {
+    /** Gives the host at [from] the place of the one at [to]. */
+    suspend fun move(from: Int, to: Int) {
         withContext(Dispatchers.IO) {
             appContext.hostDataStore.edit { prefs ->
-                prefs[hostsKey] = encode(ordered.map { it.copy(hasPassword = false) })
+                val current = decode(prefs[hostsKey].orEmpty()).toMutableList()
+                if (from !in current.indices || to !in current.indices) return@edit
+                current.add(to, current.removeAt(from))
+                prefs[hostsKey] = encode(current)
             }
         }
     }

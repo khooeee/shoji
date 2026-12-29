@@ -73,7 +73,6 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -91,6 +90,7 @@ import com.khooeee.shoji.session.PendingOpen
 import com.khooeee.shoji.session.SessionManager
 import com.khooeee.shoji.ssh.Login
 import com.khooeee.shoji.ssh.ServerTrust
+import com.khooeee.shoji.ssh.ShellState
 import com.khooeee.shoji.ssh.SshShell
 import com.khooeee.shoji.ssh.openingInput
 import com.khooeee.shoji.terminal.AppTerminalClients
@@ -98,6 +98,7 @@ import com.khooeee.shoji.terminal.ExtraKeysState
 import com.khooeee.shoji.terminal.NoOpTerminalSessionClient
 import com.khooeee.shoji.terminal.rememberSoftKeyboardVisible
 import com.khooeee.shoji.ui.components.ExtraKeysBar
+import com.khooeee.shoji.ui.components.RenameSessionDialog
 import com.khooeee.shoji.ui.theme.LocalTerminalTheme
 import com.khooeee.shoji.ui.theme.TerminalTheme
 import com.termux.terminal.TerminalColors
@@ -126,6 +127,7 @@ fun SessionScreen(
     val idleIds by sessionManager.idleIds.collectAsStateWithLifecycle()
     val pendingFlow by sessionManager.pendingOpen.collectAsStateWithLifecycle()
     val active = sessions.find { it.id == activeId }
+    val activeState = active?.shell?.state?.collectAsStateWithLifecycle()?.value
     val terminalTheme = LocalTerminalTheme.current
     val terminalThemeLatest = rememberUpdatedState(terminalTheme)
 
@@ -309,7 +311,7 @@ fun SessionScreen(
                         )
                         if (active != null) {
                             Text(
-                                "${active.username}@${active.host}:${active.port}",
+                                active.login,
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
@@ -334,7 +336,7 @@ fun SessionScreen(
                         },
                         modifier = Modifier.focusProperties { canFocus = false },
                     ) {
-                        Text(if (active?.failed == true) "Close" else "Disconnect")
+                        Text(if (activeState is ShellState.Failed) "Close" else "Disconnect")
                     }
                 }
 
@@ -479,6 +481,7 @@ fun SessionScreen(
                                 context = ctx,
                                 terminalView = view,
                                 onFinished = { finished -> sessionManager.onTerminalFinished(finished) },
+                                onTitle = { sessionManager.onTitleChanged(terminal) },
                                 onTerminalChanged = {
                                     sessionManager.onTerminalActivity(terminal)
                                     if (findVisibleLatest.value) terminalRevision++
@@ -610,10 +613,8 @@ fun SessionScreen(
 
     renamingSession?.let { session ->
         RenameSessionDialog(
-            initialName = session.title,
-            otherTitles = sessions
-                .filter { it.id != session.id }
-                .map { it.title },
+            session = session,
+            sessions = sessions,
             onDismiss = { renamingSession = null },
             onRename = { newName ->
                 sessionManager.rename(session.id, newName)
@@ -763,97 +764,6 @@ private fun FilingCabinetTab(
     }
 }
 
-@Composable
-private fun RenameSessionDialog(
-    initialName: String,
-    otherTitles: List<String>,
-    onDismiss: () -> Unit,
-    onRename: (String) -> Unit,
-) {
-    var name by remember(initialName) {
-        mutableStateOf(
-            TextFieldValue(
-                text = initialName,
-                selection = TextRange(0, initialName.length),
-            ),
-        )
-    }
-    val focusRequester = remember { FocusRequester() }
-    val trimmed = name.text.trim()
-    val nameTaken = trimmed.isNotEmpty() &&
-        !trimmed.equals(initialName, ignoreCase = true) &&
-        otherTitles.any { it.equals(trimmed, ignoreCase = true) }
-    val colors = OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = MaterialTheme.colorScheme.outline,
-        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-        cursorColor = MaterialTheme.colorScheme.onSurface,
-        focusedLabelColor = MaterialTheme.colorScheme.onSurface,
-        errorBorderColor = MaterialTheme.colorScheme.outline,
-        errorLabelColor = MaterialTheme.colorScheme.onSurface,
-        errorCursorColor = MaterialTheme.colorScheme.onSurface,
-        errorSupportingTextColor = MaterialTheme.colorScheme.onSurface,
-    )
-
-    val canRename = trimmed.isNotEmpty() && !nameTaken
-
-    LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Rename session") },
-        text = {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text("Name") },
-                singleLine = true,
-                isError = nameTaken,
-                supportingText = if (nameTaken) {
-                    { Text("That name already exists. Choose another one.") }
-                } else {
-                    null
-                },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(
-                    onDone = {
-                        if (canRename) onRename(name.text)
-                    },
-                ),
-                colors = colors,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(focusRequester)
-                    .onPreviewKeyEvent { event ->
-                        if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                        if (event.key != Key.Enter && event.key != Key.NumPadEnter) {
-                            return@onPreviewKeyEvent false
-                        }
-                        if (canRename) onRename(name.text)
-                        true
-                    },
-            )
-        },
-        confirmButton = {
-            Button(
-                onClick = { onRename(name.text) },
-                enabled = canRename,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                ),
-            ) {
-                Text("Rename")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        },
-        containerColor = MaterialTheme.colorScheme.surface,
-    )
-}
-
 private fun startSession(
     sessionManager: SessionManager,
     serverTrust: ServerTrust,
@@ -875,6 +785,10 @@ private fun startSession(
         object : TerminalSessionClient by NoOpTerminalSessionClient {
             override fun onTextChanged(changedSession: TerminalSession) {
                 sessionManager.onTerminalActivity(changedSession)
+            }
+
+            override fun onTitleChanged(changedSession: TerminalSession) {
+                sessionManager.onTitleChanged(changedSession)
             }
 
             override fun onSessionFinished(finishedSession: TerminalSession) {

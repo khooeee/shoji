@@ -1,5 +1,7 @@
 package com.khooeee.shoji.data
 
+import com.khooeee.shoji.ssh.serverLogin
+
 data class HostProfile(
     val id: String,
     val name: String,
@@ -11,4 +13,6 @@ data class HostProfile(
     val startupCommand: String? = null,
     /** True when a Keystore-encrypted password exists for this host. Never holds the secret itself. */
     val hasPassword: Boolean = false,
-)
+) {
+    val login: String get() = serverLogin(username, host, port)
+}

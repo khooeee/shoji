@@ -19,8 +19,10 @@ private val PaperWhite = Color(0xFFFFFFFF)
 private val InkBlack = Color(0xFF000000)
 private val SoftGray = Color(0xFFEEEEEE)
 private val MidGray = Color(0xFF666666)
+private val PressedGray = Color(0xFFD6D6D6)
 private val DarkSurface = Color(0xFF111111)
 private val DarkSoftGray = Color(0xFF2A2A2A)
+private val DarkPressedGray = Color(0xFF3D3D3D)
 
 private val PaperLightColorScheme = lightColorScheme(
     primary = InkBlack,
@@ -33,6 +35,10 @@ private val PaperLightColorScheme = lightColorScheme(
     onBackground = InkBlack,
     surface = PaperWhite,
     onSurface = InkBlack,
+    // Behind cards.
+    surfaceDim = SoftGray,
+    // The selected row on a card.
+    surfaceContainerHighest = PressedGray,
     surfaceVariant = SoftGray,
     onSurfaceVariant = InkBlack,
     outline = InkBlack,
@@ -52,6 +58,8 @@ private val PaperDarkColorScheme = darkColorScheme(
     onBackground = PaperWhite,
     surface = DarkSurface,
     onSurface = PaperWhite,
+    surfaceDim = InkBlack,
+    surfaceContainerHighest = DarkPressedGray,
     surfaceVariant = DarkSoftGray,
     onSurfaceVariant = PaperWhite,
     outline = PaperWhite,

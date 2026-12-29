@@ -128,7 +128,7 @@ fun HostEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "Add host" else "Edit host") },
+        title = { Text(if (initial == null) "New Server" else "Edit Server") },
         text = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(10.dp),

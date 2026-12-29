@@ -13,6 +13,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -49,10 +51,8 @@ class SshShell(
     @Volatile
     private var loggedIn = false
 
-    /** True once the connection has ended because of a problem, with the reason shown in the terminal. */
-    @Volatile
-    var failed = false
-        private set
+    private val _state = MutableStateFlow<ShellState>(ShellState.Connecting)
+    val state: StateFlow<ShellState> = _state.asStateFlow()
 
     override fun start(session: TerminalSession, columns: Int, rows: Int, cellWidthPixels: Int, cellHeightPixels: Int) {
         terminal = session
@@ -67,7 +67,7 @@ class SshShell(
                 val allowedLogins = client?.userAuth?.allowedMethods.orEmpty()
                 val why = describeConnectionProblem(e, host, port, login, allowedLogins)
                 session.show("\r\n$what: $why\r\n")
-                failed = true
+                _state.value = ShellState.Failed("$what: $why")
             }
             close()
         }
@@ -107,6 +107,7 @@ class SshShell(
             allocatePTY("xterm-256color", size.columns, size.rows, size.widthPx, size.heightPx, emptyMap())
             startShell()
         }
+        _state.value = ShellState.Connected
         coroutineScope {
             launch { sendTyping(shell.outputStream) }
             launch { sendResizes(shell, from = size) }
