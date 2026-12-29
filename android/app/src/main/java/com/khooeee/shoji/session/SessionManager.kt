@@ -140,7 +140,7 @@ class SessionManager {
         val open = OpenSession(
             id = UUID.randomUUID().toString(),
             server = pending.server,
-            title = uniqueTitle(pending.server.name),
+            title = uniqueTitle(pending.server.title),
             shell = shell,
             terminalSession = terminalSession,
         )

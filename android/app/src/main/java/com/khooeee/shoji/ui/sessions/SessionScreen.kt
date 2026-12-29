@@ -223,7 +223,7 @@ fun SessionScreen(
                 }
                 ConnectionStatus(
                     state = state,
-                    serverName = active.server.name,
+                    serverName = active.server.title,
                     onRetry = ::retry,
                     onClose = { sessionManager.disconnect(active.id) },
                 )

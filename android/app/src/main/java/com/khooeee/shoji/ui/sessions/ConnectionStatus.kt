@@ -1,6 +1,5 @@
 package com.khooeee.shoji.ui.sessions
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -21,7 +19,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -31,6 +28,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.khooeee.shoji.ssh.ShellState
+import com.khooeee.shoji.ui.components.PaperCard
 
 /**
  * Covers a terminal that isn't connected, and says why. The terminal stays visible around it, so
@@ -68,19 +66,14 @@ fun ConnectionStatus(state: ShellState, serverName: String, onRetry: () -> Unit,
 
 @Composable
 private fun StatusCard(content: @Composable ColumnScope.() -> Unit) {
-    val scheme = MaterialTheme.colorScheme
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(scheme.surface.copy(alpha = 0.5f))
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.5f))
             .padding(24.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(1.dp, scheme.outlineVariant),
-            modifier = Modifier.widthIn(max = 420.dp),
-        ) {
+        PaperCard(Modifier.widthIn(max = 420.dp)) {
             Column(
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())

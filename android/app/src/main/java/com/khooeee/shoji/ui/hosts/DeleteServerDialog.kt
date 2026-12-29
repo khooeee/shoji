@@ -16,7 +16,7 @@ fun DeleteServerDialog(server: HostProfile, onDismiss: () -> Unit, onDelete: () 
         title = { Text("Delete Server?") },
         text = {
             Text(
-                "Remove “${server.name}” (${server.login})? Its saved password is deleted too. " +
+                "Remove “${server.title}” (${server.login})? Its saved password is deleted too. " +
                     "Open sessions stay open.",
                 style = MaterialTheme.typography.bodyMedium,
             )

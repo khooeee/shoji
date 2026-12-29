@@ -6,14 +6,11 @@ import com.khooeee.shoji.session.OpenSession
 import com.khooeee.shoji.session.SessionManager
 import com.khooeee.shoji.ui.HostListViewModel
 import com.khooeee.shoji.ui.components.RenameSessionDialog
-import com.khooeee.shoji.ui.screens.HostEditorDialog
-import com.khooeee.shoji.ui.screens.PairingDialog
 
-/** The dialog for [overlay], if it is one. Menus belong to their rows. */
+/** The form or dialog for [overlay], if it is one. Menus belong to their rows. */
 @Composable
 fun HostListDialogs(
     overlay: HostListOverlay?,
-    servers: List<HostProfile>,
     sessions: List<OpenSession>,
     viewModel: HostListViewModel,
     sessionManager: SessionManager,
@@ -24,7 +21,7 @@ fun HostListDialogs(
     when (overlay) {
         null, is HostListOverlay.Menu -> Unit
 
-        HostListOverlay.Pairing -> PairingDialog(
+        HostListOverlay.Pairing -> PairingFlow(
             onDismiss = close,
             onEnterByHand = { typed -> onOverlay(HostListOverlay.Editor(server = null, typed = typed)) },
             onPair = viewModel::pair,
@@ -34,11 +31,10 @@ fun HostListDialogs(
             },
         )
 
-        is HostListOverlay.Editor -> HostEditorDialog(
-            initial = overlay.server,
+        is HostListOverlay.Editor -> ServerEditor(
+            server = overlay.server,
             typed = overlay.typed,
-            existingHosts = servers,
-            loadPassword = viewModel::passwordFor,
+            hasPassword = overlay.server != null && viewModel.hasPassword(overlay.server.id),
             onDismiss = close,
             onSave = { server, password ->
                 viewModel.save(server, password)

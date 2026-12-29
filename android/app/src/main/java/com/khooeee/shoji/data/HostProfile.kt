@@ -4,6 +4,7 @@ import com.khooeee.shoji.ssh.serverLogin
 
 data class HostProfile(
     val id: String,
+    /** May be empty. Show the [title] instead. */
     val name: String,
     val host: String,
     val port: Int = 22,
@@ -11,8 +12,8 @@ data class HostProfile(
     val signIn: SignIn = SignIn.Password,
     /** Shell command typed after connect (e.g. `cd ~/code && tmux a`). Blank/null = none. */
     val startupCommand: String? = null,
-    /** True when a Keystore-encrypted password exists for this host. Never holds the secret itself. */
-    val hasPassword: Boolean = false,
 ) {
+    val title: String get() = name.ifEmpty { host }
+
     val login: String get() = serverLogin(username, host, port)
 }

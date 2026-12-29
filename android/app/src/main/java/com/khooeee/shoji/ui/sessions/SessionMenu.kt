@@ -39,7 +39,7 @@ fun SessionMenu(
         MenuItem("New Session", Icons.AutoMirrored.Filled.ArrowBack, onClick = { isChoosingServer = false })
         GroupDivider()
         servers.forEach { server ->
-            MenuItem(server.name, Icons.Outlined.Dns, onClick = { onOpen(server) }, subtitle = server.login)
+            MenuItem(server.title, Icons.Outlined.Dns, onClick = { onOpen(server) }, subtitle = server.login)
         }
         return
     }

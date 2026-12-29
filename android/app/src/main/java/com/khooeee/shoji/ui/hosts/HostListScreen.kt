@@ -46,6 +46,7 @@ fun HostListScreen(
     val selection = viewModel.selection
     var overlay by remember { mutableStateOf<HostListOverlay?>(null) }
     val focus = remember { FocusRequester() }
+    val scroll = rememberScrollState()
 
     LaunchedEffect(savedServers == null, sessionItems, serverItems) {
         if (savedServers != null) selection.show(listOf(HostListItem.Add) + sessionItems + serverItems)
@@ -85,6 +86,16 @@ fun HostListScreen(
         return true
     }
 
+    HostListDialogs(
+        overlay = overlay,
+        sessions = sessions,
+        viewModel = viewModel,
+        sessionManager = sessionManager,
+        onOverlay = { overlay = it },
+        onConnect = ::connect,
+    )
+    if (overlay?.isForm == true) return
+
     Scaffold(
         modifier = Modifier
             .focusRequester(focus)
@@ -110,7 +121,7 @@ fun HostListScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scroll)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(24.dp),
             ) {
@@ -154,14 +165,4 @@ fun HostListScreen(
             }
         }
     }
-
-    HostListDialogs(
-        overlay = overlay,
-        servers = servers,
-        sessions = sessions,
-        viewModel = viewModel,
-        sessionManager = sessionManager,
-        onOverlay = { overlay = it },
-        onConnect = ::connect,
-    )
 }
