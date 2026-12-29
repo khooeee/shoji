@@ -85,7 +85,7 @@ final class HostEditorViewController: UITableViewController {
             "The password is kept in this device’s Keychain."
         case .key:
             "Add the public key as a new line in ~/.ssh/authorized_keys on the server. The private key "
-                + "never leaves this device, and Face ID, Touch ID or your passcode unlocks it."
+                + "never leaves this device and works only while it’s unlocked."
         }
     }
 
@@ -118,7 +118,7 @@ final class HostEditorViewController: UITableViewController {
 
     private func copyPublicKey() {
         do {
-            UIPasteboard.general.string = try DeviceKey.loadOrCreate().authorizedKey().line
+            UIPasteboard.general.string = try DeviceKey.authorizedKey().line
             showCopyKey(title: "Public Key Copied")
         } catch {
             show(error, title: "Couldn’t Make a Key")

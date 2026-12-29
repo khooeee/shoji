@@ -10,7 +10,8 @@ enum SignInError: LocalizedError {
         case .noPassword:
             "No password is saved for this server. Edit the server to add it."
         case .noKey:
-            "This device has no key yet. Edit the server, then copy the public key to it."
+            "This device needs a new key. Pair again, or tap Copy Public Key in Edit Server and "
+                + "add the key to ~/.ssh/authorized_keys on the server."
         }
     }
 }

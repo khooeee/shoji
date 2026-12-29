@@ -1,5 +1,4 @@
 import Foundation
-import LocalAuthentication
 import Observation
 import SecureShell
 
@@ -42,8 +41,6 @@ final class ShellSession: Identifiable {
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var trustAnswer: CheckedContinuation<Bool, Never>?
 
-    /// Kept while the session is open, so that reconnecting doesn't ask for Face ID again.
-    @ObservationIgnored private var login: ShellLogin?
     @ObservationIgnored private var retries = RetryPlan()
     /// When the current shell opened, or `nil` while there is none.
     @ObservationIgnored private var openedAt: ContinuousClock.Instant?
@@ -61,20 +58,13 @@ final class ShellSession: Identifiable {
         case .idle, .failed: break
         default: return
         }
-        useLatestHost()
+        if let latest = hosts.host(host.id) { host = latest }
         state = hasOpened ? .reconnecting : .connecting
         retries = RetryPlan()
         task = Task {
             state = await result()
             if state == .ended { onEnd() }
         }
-    }
-
-    /// The user may have edited the server to fix what went wrong.
-    private func useLatestHost() {
-        guard let latest = hosts.host(host.id), latest != host else { return }
-        host = latest
-        login = nil
     }
 
     /// Call this when the user returns to the app. iOS may have dropped the connection meanwhile,
@@ -111,27 +101,23 @@ final class ShellSession: Identifiable {
     private func result() async -> State {
         failureMayPass = false
         do {
-            try await stayConnected()
+            try await stayConnected(login: hosts.login(for: host))
             return .ended
         } catch is CancellationError {
             return .ended
         } catch let problem as ShellProblem {
             failureMayPass = problem.mayPass
-            // The password or key may be the cause, so get it again next time.
-            if !problem.mayPass { login = nil }
             return .failed(problem.message(for: host.server))
-        } catch let error as LAError where [.userCancel, .systemCancel, .appCancel].contains(error.code) {
-            return .failed("The key is still locked, so Shoji didn’t sign in.")
         } catch {
             return .failed(error.localizedDescription)
         }
     }
 
-    private func stayConnected() async throws {
+    private func stayConnected(login: ShellLogin) async throws {
         while true {
             openedAt = nil
             do {
-                if try await runShell() { return }
+                if try await runShell(login: login) { return }
             } catch let problem as ShellProblem {
                 if hasOpened {
                     state = .reconnecting
@@ -145,10 +131,7 @@ final class ShellSession: Identifiable {
     }
 
     /// Returns `false` when the user just decided to trust the server, so it is time to try again.
-    private func runShell() async throws -> Bool {
-        let login = if let login { login } else { try await LoginUnlocker(hosts: hosts).login(for: host) }
-        self.login = login
-
+    private func runShell(login: ShellLogin) async throws -> Bool {
         let (stream, continuation) = AsyncStream.makeStream(of: ShellInput.self)
         input = continuation
         defer { input = nil }

@@ -130,7 +130,7 @@ final class PairingFlow {
 
     private func pair(_ pairing: Pairing, code: PairingCode) async throws {
         let device = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
-        let deviceKey = try DeviceKey.loadOrCreate().authorizedKey()
+        let deviceKey = try DeviceKey.authorizedKey()
         try await explaining(pairing.server, pairing.username) {
             try await pairing.finish(code: code, deviceKey: deviceKey, device: device)
         }
