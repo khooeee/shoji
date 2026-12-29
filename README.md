@@ -41,7 +41,7 @@ Servers need an Ed25519 or ECDSA host key and AES-GCM encryption, which any Open
 
 ## Pair a device
 
-`shoji-pair` lets a phone or tablet sign in to a Mac or Linux machine with its own key, without copying keys or typing a password. **The apps can't use it yet.** Their side comes next.
+`shoji-pair` lets a phone or tablet sign in to a Linux machine with its own key, without copying keys or typing a password. **The apps can't use it yet.** Their side comes next.
 
 Install it once on the machine:
 
@@ -54,7 +54,7 @@ rm shoji-pair
 
 Then run `shoji-pair` for each device you add. It shows a server and a code to type into Shoji, and stops by itself once the device is paired or after 10 minutes. From then on the machine only needs its SSH server. If that isn't on port 22, run `shoji-pair -p 2222`.
 
-It uses tools that Macs and most Linux systems already have. [How pairing works](pair/PROTOCOL.md) has the details.
+It uses tools that most Linux systems already have. [How pairing works](pair/PROTOCOL.md) has the details.
 
 To remove a device, delete its line from `~/.ssh/authorized_keys`. It ends with the kind of device and the date, such as `shoji-iphone-2026-12-28`.
 

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Lets a phone or tablet running Shoji sign in to this machine with its own key.
+# Lets a phone or tablet running Shoji sign in to this Linux machine with its own key.
 #
 # Shows a code, waits for the device to use it once, adds the device's public key to
 # ~/.ssh/authorized_keys and stops. PROTOCOL.md describes how the device and this script talk.
@@ -90,14 +90,9 @@ for tool in openssl ssh ssh-keygen ssh-keyscan; do
 done
 
 user=$(id -un)
-is_mac=false
-[ "$(uname)" != Darwin ] || is_mac=true
 
 ssh_is_off() {
     say "SSH isn't on for port $port." >&2
-    if $is_mac; then
-        stop "Turn on System Settings > General > Sharing > Remote Login, then try again."
-    fi
     stop "Install and start it, for example: sudo apt install openssh-server"
 }
 
@@ -136,14 +131,9 @@ make_pairing_key() {
 
 # Names and numbers this machine can be reached by, best first.
 addresses() {
-    if $is_mac; then
-        say "$(scutil --get LocalHostName 2> /dev/null).local"
-        ipconfig getifaddr "$(route -n get default 2> /dev/null | sed -n 's/.*interface: //p')" 2> /dev/null
-    else
-        ! pidof avahi-daemon > /dev/null 2>&1 || say "$(uname -n | cut -d. -f1).local"
-        # Only looks up the route. Nothing is sent.
-        ip -4 route get 192.0.2.1 2> /dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p'
-    fi
+    ! pidof avahi-daemon > /dev/null 2>&1 || say "$(uname -n | cut -d. -f1).local"
+    # Only looks up the route. Nothing is sent.
+    ip -4 route get 192.0.2.1 2> /dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p'
     ! command -v tailscale > /dev/null || tailscale ip -4 2> /dev/null
     # The machine can't know its public address, but whoever signed in to it does.
     [ -z "${SSH_CONNECTION:-}" ] || say "<the address you used to get here>"
@@ -173,7 +163,7 @@ list=$(readlink -f "$list")
 [ -z "$(tail -c 1 "$list")" ] || say >> "$list"
 
 until=$(($(date +%s) + minutes * 60))
-if $is_mac; then expiry=$(date -r $until +%Y%m%d%H%M%S); else expiry=$(date -d "@$until" +%Y%m%d%H%M%S); fi
+expiry=$(date -d "@$until" +%Y%m%d%H%M%S)
 name=shoji-pair-until-$until-$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n' | tr a-f A-F)
 say "$name" > "$dir/name"
 say "$list" > "$dir/list"
@@ -195,7 +185,7 @@ suffix=; [ "$port" = 22 ] || suffix=:$port
 say "In Shoji, tap + and enter:"
 say
 { addresses || true; } | awk -v user="$user" -v suffix="$suffix" '
-    NF && $0 != ".local" && !seen[$0]++ { printf "  %-8s %s@%s%s\n", n++ ? "or" : "Server", user, $0, suffix }
+    NF && !seen[$0]++ { printf "  %-8s %s@%s%s\n", n++ ? "or" : "Server", user, $0, suffix }
     END { if (!n) printf "  %-8s %s@<the address of this machine>%s\n", "Server", user, suffix }'
 printf '  %-8s %s\n\n' Code "$(say "$code" | sed 's/...../&-/')"
 say "Waiting $minutes minutes for your device. Press Ctrl+C to stop."
