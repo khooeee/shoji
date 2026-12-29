@@ -13,7 +13,7 @@ final class HostListViewController: UITableViewController {
         title = "Shoji"
         navigationItem.rightBarButtonItem = UIBarButtonItem(
             systemItem: .add,
-            primaryAction: UIAction { [weak self] _ in self?.edit(Host()) }
+            primaryAction: UIAction { [weak self] _ in self?.addServer() }
         )
     }
 
@@ -44,7 +44,7 @@ final class HostListViewController: UITableViewController {
         empty.secondaryText = "Add a server to open a terminal on it."
         empty.button = .borderedProminent()
         empty.button.title = "Add Server"
-        empty.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.edit(Host()) }
+        empty.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.addServer() }
         return empty
     }
 
@@ -98,6 +98,10 @@ final class HostListViewController: UITableViewController {
     private func host(at indexPath: IndexPath) -> Host? {
         guard case .host(let id) = rows.itemIdentifier(for: indexPath) else { return nil }
         return hosts.host(id)
+    }
+
+    private func addServer() {
+        present(PairingFlow(navigator: navigator).start(), animated: true)
     }
 
     private func edit(_ host: Host) {

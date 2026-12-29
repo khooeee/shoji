@@ -14,7 +14,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,13 +39,19 @@ import androidx.compose.ui.unit.dp
 import com.khooeee.shoji.data.HostProfile
 import com.khooeee.shoji.data.HostRepository
 import com.khooeee.shoji.data.SignIn
+import com.khooeee.shoji.pairing.TypedServer
 import com.khooeee.shoji.ui.components.CopyPublicKey
 import com.khooeee.shoji.ui.components.SignInChoice
+import com.khooeee.shoji.ui.components.hostFieldColors
 
-/** A form to add or change a host. A null password in [onSave] keeps the saved one. */
+/**
+ * A form to add or change a host. A null password in [onSave] keeps the saved one. A new host starts
+ * with what is already [typed].
+ */
 @Composable
 fun HostEditorDialog(
     initial: HostProfile?,
+    typed: TypedServer?,
     existingHosts: List<HostProfile>,
     loadPassword: suspend (String) -> String?,
     onDismiss: () -> Unit,
@@ -61,9 +66,9 @@ fun HostEditorDialog(
             ),
         )
     }
-    var host by remember { mutableStateOf(initial?.host.orEmpty()) }
-    var port by remember { mutableStateOf((initial?.port ?: 22).toString()) }
-    var username by remember { mutableStateOf(initial?.username.orEmpty()) }
+    var host by remember { mutableStateOf(initial?.host ?: typed?.host.orEmpty()) }
+    var port by remember { mutableStateOf((initial?.port ?: typed?.port ?: 22).toString()) }
+    var username by remember { mutableStateOf(initial?.username ?: typed?.username.orEmpty()) }
     var signIn by remember { mutableStateOf(initial?.signIn ?: SignIn.Password) }
     var startupCommand by remember { mutableStateOf(initial?.startupCommand.orEmpty()) }
     var password by remember { mutableStateOf("") }
@@ -119,16 +124,7 @@ fun HostEditorDialog(
         true
     }
 
-    val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = MaterialTheme.colorScheme.outline,
-        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-        cursorColor = MaterialTheme.colorScheme.onSurface,
-        focusedLabelColor = MaterialTheme.colorScheme.onSurface,
-        errorBorderColor = MaterialTheme.colorScheme.outline,
-        errorLabelColor = MaterialTheme.colorScheme.onSurface,
-        errorCursorColor = MaterialTheme.colorScheme.onSurface,
-        errorSupportingTextColor = MaterialTheme.colorScheme.onSurface,
-    )
+    val fieldColors = hostFieldColors()
 
     AlertDialog(
         onDismissRequest = onDismiss,

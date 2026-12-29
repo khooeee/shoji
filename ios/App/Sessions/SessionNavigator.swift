@@ -4,6 +4,7 @@ import UIKit
 final class SessionNavigator {
     let navigation = UINavigationController()
     let hosts: HostStore
+    let knownServers: KnownServers
     let sessions: OpenSessions
     let textSize = TextSize()
 
@@ -11,6 +12,7 @@ final class SessionNavigator {
 
     init(hosts: HostStore, knownServers: KnownServers) {
         self.hosts = hosts
+        self.knownServers = knownServers
         sessions = OpenSessions(hosts: hosts, knownServers: knownServers)
         sessions.onClose = { [weak self] session in self?.removeScreen(of: session) }
 

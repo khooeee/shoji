@@ -118,7 +118,7 @@ final class HostEditorViewController: UITableViewController {
 
     private func copyPublicKey() {
         do {
-            UIPasteboard.general.string = try DeviceKey.loadOrCreate().authorizedKeysLine()
+            UIPasteboard.general.string = try DeviceKey.loadOrCreate().authorizedKey().line
             showCopyKey(title: "Public Key Copied")
         } catch {
             show(error, title: "Couldn’t Make a Key")

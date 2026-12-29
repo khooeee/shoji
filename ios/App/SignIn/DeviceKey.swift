@@ -22,10 +22,10 @@ struct DeviceKey {
         return DeviceKey(sealed: key.dataRepresentation)
     }
 
-    /// The line to add to `~/.ssh/authorized_keys` on a server.
-    func authorizedKeysLine() throws -> String {
+    /// The public half, to add to `~/.ssh/authorized_keys` on a server.
+    func authorizedKey() throws -> AuthorizedKey {
         let key = try SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: sealed)
-        return AuthorizedKey(key, comment: "shoji").line
+        return AuthorizedKey(key, comment: "shoji")
     }
 
     /// Asks for Face ID, Touch ID or the passcode, then returns a key that can sign in.

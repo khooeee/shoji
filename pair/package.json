@@ -1,0 +1,14 @@
+{
+  "name": "shoji-pair",
+  "version": "1.0.0",
+  "description": "Lets a phone or tablet running Shoji sign in to this Linux machine with its own key.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node src/main.js"
+  }
+}
