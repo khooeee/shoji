@@ -15,9 +15,8 @@ Changes from Termux, each marked at the top of the file:
 | `TerminalEmulator` | More mouse tracking, bracketed paste state | moke-terminal |
 | `TerminalRenderer` | Line and letter spacing | moke-terminal |
 | `TextSelectionCursorController` | "More…" item removed from the text selection menu | moke-terminal |
-| `TerminalView` | Spacing and scrolling, then Shift/Ctrl+Enter and find | moke-terminal, Shoji |
+| `TerminalView` | Spacing and scrolling, then Shift/Ctrl+Enter | moke-terminal, Shoji |
 | `KeyHandler` | Shift+Enter and Ctrl+Enter | Shoji |
-| `TerminalBuffer` | Find in scrollback | Shoji |
 
 ## Font
 
