@@ -44,14 +44,14 @@ private fun describeRefusedLogin(login: Login, allowed: Collection<String>): Str
         if (allowed.isEmpty() || "password" in allowed || "keyboard-interactive" in allowed) {
             "The server didn't accept this username and password."
         } else {
-            "This server doesn't accept passwords. Edit the host to sign in with a key."
+            "This server doesn't accept passwords. Edit the server to sign in with a key."
         }
 
     Login.DeviceKey ->
         if (allowed.isEmpty() || "publickey" in allowed) {
-            "The server didn't accept this device's key. Edit the host to copy the public key, add it to " +
+            "The server didn't accept this device's key. Edit the server to copy the public key, add it to " +
                 "~/.ssh/authorized_keys on the server, and check the username."
         } else {
-            "This server doesn't accept keys. Edit the host to sign in with a password."
+            "This server doesn't accept keys. Edit the server to sign in with a password."
         }
 }

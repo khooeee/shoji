@@ -11,7 +11,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.khooeee.shoji.ShojiApplication
 import com.khooeee.shoji.ui.components.ServerTrustDialog
-import com.khooeee.shoji.ui.screens.HostListScreen
+import com.khooeee.shoji.ui.hosts.HostListScreen
 import com.khooeee.shoji.ui.screens.SessionScreen
 
 private object Routes {
@@ -25,7 +25,6 @@ fun ShojiApp() {
     val context = LocalContext.current
     val app = remember(context) { context.applicationContext as ShojiApplication }
     val sessionManager = app.sessionManager
-    val openSessions by sessionManager.sessions.collectAsStateWithLifecycle()
     val trustQuestion by app.serverTrust.question.collectAsStateWithLifecycle()
 
     val hostListViewModel: HostListViewModel = viewModel(
@@ -47,12 +46,8 @@ fun ShojiApp() {
         composable(Routes.Hosts) {
             HostListScreen(
                 viewModel = hostListViewModel,
-                openSessionCount = openSessions.size,
-                onConnect = { profile ->
-                    sessionManager.queueOpen(profile)
-                    goToSessions()
-                },
-                onOpenSessions = { goToSessions() },
+                sessionManager = sessionManager,
+                onShowTerminal = ::goToSessions,
             )
         }
         composable(Routes.Sessions) {

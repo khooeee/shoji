@@ -10,6 +10,7 @@ import com.khooeee.shoji.data.SignIn
 import com.khooeee.shoji.pairing.Pairing
 import com.khooeee.shoji.pairing.PairingCode
 import com.khooeee.shoji.ssh.DeviceKey
+import com.khooeee.shoji.ui.hosts.HostListSelection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -18,12 +19,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-/** Survives leaving the host list so selection can be restored on return. */
-sealed interface RememberedHostSelection {
-    data object Fab : RememberedHostSelection
-    data class Host(val id: String) : RememberedHostSelection
-}
 
 class HostListViewModel(private val app: ShojiApplication) : AndroidViewModel(app) {
     private val repository = HostRepository(app)
@@ -37,12 +32,8 @@ class HostListViewModel(private val app: ShojiApplication) : AndroidViewModel(ap
             initialValue = null,
         )
 
-    var rememberedSelection: RememberedHostSelection? = null
-        private set
-
-    fun rememberSelection(selection: RememberedHostSelection) {
-        rememberedSelection = selection
-    }
+    /** Kept here so that it is still there after a visit to a terminal. */
+    val selection = HostListSelection()
 
     fun save(profile: HostProfile, password: String?) {
         viewModelScope.launch {
@@ -88,15 +79,11 @@ class HostListViewModel(private val app: ShojiApplication) : AndroidViewModel(ap
         viewModelScope.launch {
             repository.delete(id)
         }
-        val remembered = rememberedSelection
-        if (remembered is RememberedHostSelection.Host && remembered.id == id) {
-            rememberedSelection = null
-        }
     }
 
-    fun reorder(ordered: List<HostProfile>) {
+    fun move(from: Int, to: Int) {
         viewModelScope.launch {
-            repository.reorder(ordered)
+            repository.move(from, to)
         }
     }
 

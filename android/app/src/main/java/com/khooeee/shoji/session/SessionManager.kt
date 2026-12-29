@@ -4,7 +4,9 @@ import android.os.Handler
 import android.os.Looper
 import com.khooeee.shoji.data.HostProfile
 import com.khooeee.shoji.data.SignIn
+import com.khooeee.shoji.ssh.ShellState
 import com.khooeee.shoji.ssh.SshShell
+import com.khooeee.shoji.ssh.serverLogin
 import com.termux.terminal.TerminalSession
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,10 +22,12 @@ data class OpenSession(
     val port: Int,
     val username: String,
     val shell: SshShell,
-    /** The connection ended with a problem. The tab stays open so the reason can be read. */
-    val failed: Boolean = false,
+    /** What the shell calls itself, or nothing. Some programs change it many times a second. */
+    val shellTitle: MutableStateFlow<String> = MutableStateFlow(""),
     @Volatile var terminalSession: TerminalSession? = null,
-)
+) {
+    val login: String get() = serverLogin(username, host, port)
+}
 
 data class PendingOpen(
     val hostProfileId: String,
@@ -200,11 +204,12 @@ class SessionManager {
     /** Remote shell exited or transport closed. Closes the tab, unless there is a problem to show. */
     fun onTerminalFinished(terminal: TerminalSession) {
         val open = _sessions.value.find { it.terminalSession === terminal } ?: return
-        if (open.shell.failed) {
-            _sessions.update { list -> list.map { if (it.id == open.id) it.copy(failed = true) else it } }
-        } else {
-            remove(open.id)
-        }
+        if (open.shell.state.value !is ShellState.Failed) remove(open.id)
+    }
+
+    fun onTitleChanged(terminal: TerminalSession) {
+        val open = _sessions.value.find { it.terminalSession === terminal } ?: return
+        open.shellTitle.value = terminal.title.orEmpty().trim()
     }
 
     fun sessionCountForHost(hostProfileId: String): Int =
