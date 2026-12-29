@@ -42,6 +42,30 @@ final class TextFieldCell: UITableViewCell {
         ])
     }
 
+    /// Adds a button at the end of the row with a menu of ready-made texts for the field.
+    func suggest(_ texts: [String], label: String) {
+        var look = UIButton.Configuration.plain()
+        look.image = UIImage(systemName: "chevron.down")
+        look.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(textStyle: .footnote, scale: .medium)
+        look.contentInsets = .zero
+        let button = UIButton(configuration: look)
+        button.frame = CGRect(x: 0, y: 0, width: 32, height: 44)
+        button.contentHorizontalAlignment = .trailing
+        button.accessibilityLabel = label
+        button.showsMenuAsPrimaryAction = true
+        button.menu = UIMenu(children: texts.map { text in
+            UIAction(title: text) { [field] _ in
+                field.text = text
+                field.sendActions(for: .editingChanged)
+            }
+        })
+        accessoryView = button
+
+        // The button leaves less room for the text on an iPhone.
+        field.adjustsFontSizeToFitWidth = true
+        field.minimumFontSize = 12
+    }
+
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("Not used") }
 }
