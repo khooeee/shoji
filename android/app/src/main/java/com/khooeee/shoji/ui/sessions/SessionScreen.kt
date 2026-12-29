@@ -1,7 +1,6 @@
 package com.khooeee.shoji.ui.sessions
 
 import android.view.KeyEvent.KEYCODE_ENTER
-import android.view.KeyEvent.KEYCODE_F
 import android.view.KeyEvent.KEYCODE_N
 import android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
 import android.view.KeyEvent.KEYCODE_R
@@ -81,7 +80,6 @@ fun SessionScreen(
     var hadLiveSession by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<OpenSession?>(null) }
     var terminalView by remember { mutableStateOf<TerminalView?>(null) }
-    val find = remember { FindState() }
     val extraKeys = remember { ExtraKeysState() }
     val showExtraKeys = rememberSoftKeyboardVisible()
 
@@ -101,43 +99,25 @@ fun SessionScreen(
         sessionManager.queueRetry(session, server)
     }
 
-    fun closeFind() {
-        find.close()
-        terminalView?.requestFocus()
-    }
-
     /** Returns false for keys that are for the shell. */
     fun handleKey(keyCode: Int, isCtrl: Boolean, isShift: Boolean): Boolean {
         when {
             isCtrl && keyCode == KEYCODE_TAB -> sessionManager.selectAdjacent(forward = !isShift)
             isCtrl && isShift && keyCode == KEYCODE_N -> leave()
             isCtrl && isShift && keyCode == KEYCODE_R -> renaming = sessionManager.activeSession()
-            isCtrl && isShift && keyCode == KEYCODE_F -> find.open()
-            problem != null && !find.isOpen && keyCode in enterKeys -> retry()
+            problem != null && keyCode in enterKeys -> retry()
             else -> return false
         }
         return true
     }
 
-    BackHandler { if (find.isOpen) closeFind() else leave() }
+    BackHandler { leave() }
 
     // Makes room for the reason.
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(problem) { if (problem != null) keyboard?.hide() }
 
     LaunchedEffect(showExtraKeys) { if (!showExtraKeys) extraKeys.consumeOneShot() }
-
-    LaunchedEffect(find.isOpen, find.query.text, find.revision, activeId, terminalView) {
-        find.search(active?.terminalSession)
-    }
-    LaunchedEffect(find.matches, find.index, terminalView) {
-        val match = find.match
-        if (match == null) {
-            terminalView?.clearSearchResult()
-        } else {
-            terminalView?.showSearchResult(match.startColumn, match.row, match.endColumn)
-        }
-    }
 
     LaunchedEffect(sessions.isEmpty(), pendingOpen, awaitingPasswordFor, isStarting) {
         if (sessions.isNotEmpty()) hadLiveSession = true
@@ -180,7 +160,7 @@ fun SessionScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             Column(modifier = Modifier.background(MaterialTheme.colorScheme.surface)) {
-                SessionHeader(session = active, onBack = ::leave, onFind = find::open) { close ->
+                SessionHeader(session = active, onBack = ::leave) { close ->
                     if (active == null) return@SessionHeader
                     SessionMenu(
                         current = active,
@@ -192,7 +172,6 @@ fun SessionScreen(
                         onClose = { close(); sessionManager.disconnect(active.id) },
                     )
                 }
-                if (find.isOpen && active != null) FindBar(find, onClose = ::closeFind)
                 if (sessions.size > 1) {
                     SessionTabs(sessions, activeId, idleIds, sessionManager, onRename = { renaming = it })
                 }
@@ -212,9 +191,8 @@ fun SessionScreen(
                         terminal = active.terminalSession,
                         sessionManager = sessionManager,
                         extraKeys = extraKeys,
-                        canTakeFocus = renaming == null && !find.isOpen,
+                        canTakeFocus = renaming == null,
                         onKey = ::handleKey,
-                        onOutput = find::outputChanged,
                         onView = { terminalView = it },
                         modifier = Modifier
                             .fillMaxSize()

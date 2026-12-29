@@ -30,7 +30,6 @@ fun TerminalPane(
     extraKeys: ExtraKeysState,
     canTakeFocus: Boolean,
     onKey: (keyCode: Int, isCtrl: Boolean, isShift: Boolean) -> Boolean,
-    onOutput: () -> Unit,
     onView: (TerminalView) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -47,10 +46,7 @@ fun TerminalPane(
                 terminalView = view,
                 onFinished = sessionManager::onTerminalFinished,
                 onTitle = { sessionManager.onTitleChanged(terminal) },
-                onTerminalChanged = {
-                    sessionManager.onTerminalActivity(terminal)
-                    onOutput()
-                },
+                onTerminalChanged = { sessionManager.onTerminalActivity(terminal) },
                 extraKeys = extraKeys,
             )
             view.setTerminalViewClient(object : TerminalViewClient by base {
@@ -74,7 +70,7 @@ fun TerminalPane(
         },
         update = { view ->
             onView(view)
-            // The find field and the dialogs keep the focus while they are open.
+            // The rename dialog keeps the focus while it is open.
             if (canTakeFocus && !view.hasFocus()) view.requestFocus()
         },
     )

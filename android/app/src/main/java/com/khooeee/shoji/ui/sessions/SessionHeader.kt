@@ -17,7 +17,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,28 +33,21 @@ import com.khooeee.shoji.session.OpenSession
 import com.khooeee.shoji.ui.components.PaperMenu
 import com.khooeee.shoji.ui.components.sessionStatus
 
-/** The way back, the session on screen, and Find. Tapping the session's name opens a [menu]. */
+/** The way back and the session on screen. Tapping the session's name opens a [menu]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SessionHeader(
     session: OpenSession?,
     onBack: () -> Unit,
-    onFind: () -> Unit,
     menu: @Composable ColumnScope.(close: () -> Unit) -> Unit,
 ) {
-    val notFocusable = Modifier.focusProperties { canFocus = false }
     CenterAlignedTopAppBar(
         navigationIcon = {
-            IconButton(onClick = onBack, modifier = notFocusable) {
+            IconButton(onClick = onBack, modifier = Modifier.focusProperties { canFocus = false }) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to servers")
             }
         },
         title = { if (session != null) SessionTitle(session, menu) },
-        actions = {
-            TextButton(onClick = onFind, enabled = session != null, modifier = notFocusable) {
-                Text("Find")
-            }
-        },
         colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
             containerColor = MaterialTheme.colorScheme.surface,
         ),
