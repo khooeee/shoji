@@ -5,6 +5,7 @@ final class SessionNavigator {
     let navigation = UINavigationController()
     let hosts: HostStore
     let sessions: OpenSessions
+    let textSize = TextSize()
 
     private var screens: [ShellSession.ID: TerminalViewController] = [:]
 
