@@ -1,0 +1,207 @@
+#!/bin/sh
+# Lets a phone or tablet running Shoji sign in to this machine with its own key.
+#
+# Shows a code, waits for the device to use it once, adds the device's public key to
+# ~/.ssh/authorized_keys and stops. PROTOCOL.md describes how the device and this script talk.
+
+set -eu
+umask 077
+
+minutes=10
+iterations=600000
+kind=ecdsa-sha2-nistp256
+script=$0
+
+say() { printf '%s\n' "$*"; }
+stop() { say "$*" >&2; exit 1; }
+
+# --- The list of keys that may sign in ------------------------------------------------------
+
+# Rewrites the list without expired pairing keys and without the one named $2, then adds line $3
+# unless it is empty. The new list replaces the old one in one step, so it is never half written.
+rewrite_keys() {
+    list=$1 new=$1.shoji-new
+    cp -p "$list" "$new"
+    awk -v now="$(date +%s)" -v name="$2" '
+        $NF ~ /^shoji-pair-until-[0-9]+-[0-9A-Z]+$/ {
+            split($NF, part, "-")
+            if ($NF == name || part[4] < now) next
+        }
+        { print }
+    ' "$list" > "$new" && { [ -z "$3" ] || printf '%s\n' "$3" >> "$new"; } || {
+        rm -f "$new"
+        return 1
+    }
+    mv -f "$new" "$list"
+}
+
+# --- The device's side of the conversation --------------------------------------------------
+
+refuse() { say "refused $1"; exit 1; }
+
+is_key() {
+    case $1 in ecdsa-sha2-nistp256 | ssh-ed25519) ;; *) return 1 ;; esac
+    case $2 in '' | *[!A-Za-z0-9+/=]*) return 1 ;; esac
+    say "$1 $2" > "$dir/key" && ssh-keygen -l -f "$dir/key" > /dev/null 2>&1
+}
+
+# Runs when a device signs in with the code. SSH starts it instead of a shell.
+answer() {
+    dir=$1
+    name=$(cat "$dir/name") list=$(cat "$dir/list")
+    set -f
+    # shellcheck disable=SC2086
+    set -- ${SSH_ORIGINAL_COMMAND:-}
+    [ "${1:-}" != ready ] || { say ready; exit 0; }
+    [ "$#" = 7 ] && [ "$1 $2" = "pair 1" ] || refuse unsupported
+
+    host_key="$3 $4" device_key="$5 $6"
+    label=$(printf %s "$7" | tr -cd 'A-Za-z0-9-' | cut -c1-40)
+    # Someone between the device and this machine would have to show the device another key.
+    grep -qxF -- "$host_key" "$dir/host-keys" || refuse wrong-server
+    is_key "$5" "$6" || refuse unsupported
+    mkdir "$dir/used" 2> /dev/null || refuse used
+
+    line="$device_key shoji-${label:-device}-$(date +%Y-%m-%d)"
+    if awk -v key="$6" '!/^[ \t]*#/ { for (i = 1; i <= NF; i++) if ($i == key) found = 1 }
+        END { exit !found }' "$list"; then line=; fi
+    signature=$(printf %s "shoji-pair 1 $host_key $device_key" |
+        openssl dgst -sha256 -sign "$dir/pairing-key" | openssl base64 -A)
+    rewrite_keys "$list" "$name" "$line" || { rmdir "$dir/used"; refuse failed; }
+    say "${label:-device}" > "$dir/paired"
+    say "paired 1 $signature"
+    exit 0
+}
+
+[ "${1:-}" != --answer ] || answer "$2"
+
+# --- This machine's side --------------------------------------------------------------------
+
+port=22
+case ${1:-} in
+    '') ;;
+    -p) port=${2:-} ;;
+    *) say "Usage: shoji-pair [-p port]"; exit 2 ;;
+esac
+case $port in '' | *[!0-9]*) stop "The port must be a number." ;; esac
+[ -z "${SUDO_USER:-}" ] || stop "Run this without sudo, as the user who will sign in."
+for tool in openssl ssh ssh-keygen ssh-keyscan; do
+    command -v "$tool" > /dev/null || stop "This needs $tool, which isn't installed."
+done
+
+user=$(id -un)
+is_mac=false
+[ "$(uname)" != Darwin ] || is_mac=true
+
+ssh_is_off() {
+    say "SSH isn't on for port $port." >&2
+    if $is_mac; then
+        stop "Turn on System Settings > General > Sharing > Remote Login, then try again."
+    fi
+    stop "Install and start it, for example: sudo apt install openssh-server"
+}
+
+# Stops waiting, unless a device is being added right now.
+clean_up() {
+    trap - EXIT
+    trap '' HUP INT TERM
+    if ! mkdir "$dir/used" 2> /dev/null; then
+        tries=0
+        while [ ! -e "$dir/paired" ] && [ $tries -lt 5 ]; do sleep 1; tries=$((tries + 1)); done
+    fi
+    [ ! -e "$dir/list" ] || rewrite_keys "$(cat "$dir/list")" "$name" "" || true
+    rm -rf "$dir"
+}
+
+# Turns the code into the pairing key. The device does the same, so the key is never sent.
+make_pairing_key() {
+    salt=$(printf %s "shoji-pair 1 $user" | openssl dgst -sha256 | sed 's/.* //' | cut -c1-16)
+    printf %s "$code" |
+        openssl enc -aes-256-cbc -pbkdf2 -iter $iterations -md sha256 -S "$salt" -pass stdin -P |
+        sed -n 's/^key *= *//p' > "$dir/secret"
+    [ "$(tr -d '\n' < "$dir/secret" | wc -c)" -eq 64 ] || return 1
+    # A P-256 private key in the form openssl reads: a header, the secret, and the curve's name.
+    octal=$({ printf 30310201010420; tr -d '\n' < "$dir/secret"; printf a00a06082a8648ce3d030107; } |
+        tr a-f A-F | awk '{
+            digits = "0123456789ABCDEF"
+            for (i = 1; i < length($0); i += 2) {
+                high = index(digits, substr($0, i, 1)) - 1
+                printf "\\%03o", high * 16 + index(digits, substr($0, i + 1, 1)) - 1
+            }
+        }')
+    # shellcheck disable=SC2059
+    printf "$octal" | openssl ec -inform DER -out "$dir/pairing-key" 2> /dev/null
+    rm -f "$dir/secret"
+}
+
+# Names and numbers this machine can be reached by, best first.
+addresses() {
+    if $is_mac; then
+        say "$(scutil --get LocalHostName 2> /dev/null).local"
+        ipconfig getifaddr "$(route -n get default 2> /dev/null | sed -n 's/.*interface: //p')" 2> /dev/null
+    else
+        ! pidof avahi-daemon > /dev/null 2>&1 || say "$(uname -n | cut -d. -f1).local"
+        # Only looks up the route. Nothing is sent.
+        ip -4 route get 192.0.2.1 2> /dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p'
+    fi
+    ! command -v tailscale > /dev/null || tailscale ip -4 2> /dev/null
+    # The machine can't know its public address, but whoever signed in to it does.
+    [ -z "${SSH_CONNECTION:-}" ] || say "<the address you used to get here>"
+}
+
+dir=$(mktemp -d "${TMPDIR:-/tmp}/shoji-pair.XXXXXX")
+name=
+trap clean_up EXIT
+trap 'exit 1' HUP INT TERM
+case $dir in *[!A-Za-z0-9/._-]*) stop "TMPDIR must not contain spaces or symbols." ;; esac
+
+ssh-keyscan -T 5 -t ed25519,ecdsa,rsa -p "$port" 127.0.0.1 2> /dev/null |
+    sed -n 's/^[^# ][^ ]* //p' > "$dir/host-keys"
+[ -s "$dir/host-keys" ] || ssh_is_off
+
+# 50 random bits. The letters I, L, O and U are left out because they are easy to misread.
+code=$(od -An -N10 -tu1 /dev/urandom | awk '{
+    for (i = 1; i <= NF; i++) printf "%s", substr("0123456789ABCDEFGHJKMNPQRSTVWXYZ", $i % 32 + 1, 1)
+}')
+make_pairing_key || stop "Couldn't make a pairing key with this version of openssl."
+
+mkdir -p "$HOME/.ssh"
+list=$HOME/.ssh/authorized_keys
+[ -e "$list" ] || : >> "$list"
+list=$(readlink -f "$list")
+# A last line without an end would swallow the next key.
+[ -z "$(tail -c 1 "$list")" ] || say >> "$list"
+
+until=$(($(date +%s) + minutes * 60))
+if $is_mac; then expiry=$(date -r $until +%Y%m%d%H%M%S); else expiry=$(date -d "@$until" +%Y%m%d%H%M%S); fi
+name=shoji-pair-until-$until-$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n' | tr a-f A-F)
+say "$name" > "$dir/name"
+say "$list" > "$dir/list"
+cp "$script" "$dir/shoji-pair"
+public_key=$(ssh-keygen -y -f "$dir/pairing-key" | cut -d' ' -f1,2)
+rewrite_keys "$list" "$name" \
+    "restrict,expiry-time=\"$expiry\",command=\"/bin/sh $dir/shoji-pair --answer $dir\" $public_key $name"
+
+# Sign in the way the device will, so that a problem shows up here and not there.
+answered=$(ssh -F /dev/null -p "$port" -i "$dir/pairing-key" -o BatchMode=yes -o IdentitiesOnly=yes \
+    -o IdentityAgent=none -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+    -o LogLevel=ERROR -o ConnectTimeout=5 "$user@127.0.0.1" ready 2> /dev/null < /dev/null) || true
+[ "$answered" = ready ] || {
+    say "SSH is on, but it doesn't let $user sign in with a key from $list." >&2
+    stop "Check that only $user can write to that file and its folders, and that SSH allows keys."
+}
+
+suffix=; [ "$port" = 22 ] || suffix=:$port
+say "In Shoji, tap + and enter:"
+say
+{ addresses || true; } | awk -v user="$user" -v suffix="$suffix" '
+    NF && $0 != ".local" && !seen[$0]++ { printf "  %-8s %s@%s%s\n", n++ ? "or" : "Server", user, $0, suffix }
+    END { if (!n) printf "  %-8s %s@<the address of this machine>%s\n", "Server", user, suffix }'
+printf '  %-8s %s\n\n' Code "$(say "$code" | sed 's/...../&-/')"
+say "Waiting $minutes minutes for your device. Press Ctrl+C to stop."
+
+while [ ! -e "$dir/paired" ]; do
+    [ "$(date +%s)" -lt $until ] || stop "The code has expired. Run shoji-pair again for a new one."
+    sleep 1
+done
+say "Paired with $(cat "$dir/paired"). It can sign in with its own key from now on."

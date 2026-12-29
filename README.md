@@ -4,7 +4,7 @@ SSH client for Android and iOS. The Android app is tuned for the Daylight DC-1's
 
 A shoji is a Japanese paper screen that lets daylight through.
 
-The Android app lives in [`android/`](android), and the iPhone and iPad app in [`ios/`](ios).
+The Android app lives in [`android/`](android), the iPhone and iPad app in [`ios/`](ios), and the command that pairs a device with a machine in [`pair/`](pair).
 
 ## Android features
 
@@ -38,6 +38,25 @@ The Android app lives in [`android/`](android), and the iPhone and iPad app in [
   - Ctrl+Shift+R to rename the current session
 
 Servers need an Ed25519 or ECDSA host key and AES-GCM encryption, which any OpenSSH from the last ten years has.
+
+## Pair a device
+
+`shoji-pair` lets a phone or tablet sign in to a Mac or Linux machine with its own key, without copying keys or typing a password. **The apps can't use it yet.** Their side comes next.
+
+Install it once on the machine:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/khooeee/shoji/main/pair/shoji-pair
+sudo install -d /usr/local/bin
+sudo install -m 755 shoji-pair /usr/local/bin/shoji-pair
+rm shoji-pair
+```
+
+Then run `shoji-pair` for each device you add. It shows a server and a code to type into Shoji, and stops by itself once the device is paired or after 10 minutes. From then on the machine only needs its SSH server. If that isn't on port 22, run `shoji-pair -p 2222`.
+
+It uses tools that Macs and most Linux systems already have. [How pairing works](pair/PROTOCOL.md) has the details.
+
+To remove a device, delete its line from `~/.ssh/authorized_keys`. It ends with the kind of device and the date, such as `shoji-iphone-2026-12-28`.
 
 ## Build for Android
 
