@@ -29,7 +29,7 @@ The Android app lives in [`android/`](android), the iPhone and iPad app in [`ios
 
 - Pair with a Linux machine by scanning a QR code or typing a short code
 - Multiple concurrent sessions: go back to the server list or tap the title to switch, rename or close them
-- Sign in with a password, or with a key that never leaves the device and is unlocked with Face ID, Touch ID or the passcode
+- Sign in with a password, or with a key that stays on the device and works while the device is unlocked
 - Checks each server's identity: asks the first time you connect, and warns you if it changes
 - Optional start command per server (e.g. `tmux new -A -s main`)
 - Connects again by itself when you return to the app or change networks, and runs the start command again. Earlier output stays on screen
@@ -39,6 +39,8 @@ The Android app lives in [`android/`](android), the iPhone and iPad app in [`ios
   - Ctrl+Tab / Ctrl+Shift+Tab to cycle sessions
   - Ctrl+Shift+N to go to the server list for a new session
   - Ctrl+Shift+R to rename the current session
+
+If your previous version of Shoji asked you to unlock your key, pair each server again or use **Edit Server** → **Copy Public Key** to install the new public key. Once you can sign in, remove the old key from `~/.ssh/authorized_keys` on the server.
 
 Servers need an Ed25519 or ECDSA host key and AES-GCM encryption, which any OpenSSH from the last ten years has.
 

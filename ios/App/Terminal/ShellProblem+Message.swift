@@ -10,8 +10,8 @@ extension ShellProblem {
         case .loginRejected(.password):
             "The server didn’t accept this username and password."
         case .loginRejected(.key):
-            "The server didn’t accept this device’s key. Add its public key to "
-                + "~/.ssh/authorized_keys on the server, and check the username."
+            "The server didn’t accept this device’s key. Check the username, then pair again or add "
+                + "the current public key to ~/.ssh/authorized_keys on the server."
         case .loginNotAllowed(.password):
             "This server doesn’t accept passwords. Edit the server to sign in with a key."
         case .loginNotAllowed(.key):

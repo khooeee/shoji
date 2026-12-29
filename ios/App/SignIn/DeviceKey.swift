@@ -1,48 +1,35 @@
 import CryptoKit
 import Foundation
-import LocalAuthentication
 import SecureShell
+import Security
 
 /// The key this device signs in with. It is made inside the Secure Enclave chip and can't leave it.
-struct DeviceKey {
+enum DeviceKey {
     private static let keychain = Keychain(service: "com.khooeee.shoji.device-key")
-    private static let account = "default"
+    // The old "default" key requires user presence for every signature, even after an upgrade.
+    private static let account = "when-unlocked"
 
-    /// Only the chip that made the key can use this.
-    private let sealed: Data
-
-    static func load() throws -> DeviceKey? {
-        try keychain.read(account).map(DeviceKey.init(sealed:))
+    static func load() throws -> SecureEnclave.P256.Signing.PrivateKey? {
+        guard let sealed = try keychain.read(account) else { return nil }
+        return try SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: sealed)
     }
 
-    static func loadOrCreate() throws -> DeviceKey {
-        if let saved = try load() { return saved }
-        let key = try SecureEnclave.P256.Signing.PrivateKey(accessControl: accessControl())
-        try keychain.write(key.dataRepresentation, for: account)
-        return DeviceKey(sealed: key.dataRepresentation)
-    }
-
-    /// The public half, to add to `~/.ssh/authorized_keys` on a server.
-    func authorizedKey() throws -> AuthorizedKey {
-        let key = try SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: sealed)
+    /// Create a key only when pairing or copying the public key to a server.
+    static func authorizedKey() throws -> AuthorizedKey {
+        let key = try load() ?? create()
         return AuthorizedKey(key, comment: "shoji")
     }
 
-    /// Asks for Face ID, Touch ID or the passcode, then returns a key that can sign in.
-    func unlock(reason: String) async throws -> SecureEnclave.P256.Signing.PrivateKey {
-        let context = LAContext()
-        _ = try await context.evaluateAccessControl(
-            Self.accessControl(), operation: .useKeySign, localizedReason: reason
-        )
-        return try SecureEnclave.P256.Signing.PrivateKey(
-            dataRepresentation: sealed, authenticationContext: context
-        )
+    private static func create() throws -> SecureEnclave.P256.Signing.PrivateKey {
+        let key = try SecureEnclave.P256.Signing.PrivateKey(accessControl: accessControl())
+        try keychain.write(key.dataRepresentation, for: account)
+        return key
     }
 
     private static func accessControl() throws -> SecAccessControl {
         var error: Unmanaged<CFError>?
         let control = SecAccessControlCreateWithFlags(
-            nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, [.privateKeyUsage, .userPresence], &error
+            nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, .privateKeyUsage, &error
         )
         if let control { return control }
         throw error?.takeRetainedValue() ?? KeychainError(status: errSecParam)
