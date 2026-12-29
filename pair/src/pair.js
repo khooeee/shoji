@@ -2,6 +2,7 @@
 import { userInfo } from 'node:os';
 import { parseArgs } from 'node:util';
 import { reachableAddresses } from './addresses.js';
+import { chooseAddress } from './choose-address.js';
 import { Invitation } from './invitation.js';
 import { Problem } from './problem.js';
 import { findHostKeys } from './ssh.js';
@@ -28,12 +29,12 @@ async function pair() {
   const port = readPort();
   const user = userInfo().username;
   const hostKeys = await findHostKeys(port);
+  const addresses = await chooseAddress(await reachableAddresses());
   const invitation = new Invitation({ user, port, hostKeys, expires: Date.now() + minutes * 60_000 });
   // This covers every way to stop, including Ctrl+C.
   process.on('exit', () => invitation.close());
 
   await invitation.open();
-  const addresses = await reachableAddresses();
   console.log(welcome({ code: invitation.code, user, port, addresses, minutes }, process.stdout));
   const device = await invitation.accepted;
   console.log(`\nPaired with ${device}. It can sign in with its own key from now on.`);
