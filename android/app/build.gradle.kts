@@ -18,6 +18,8 @@ android {
 
     buildTypes {
         release {
+            // The computer's own debug key, so that this build installs over a debug one and keeps its data.
+            signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -44,6 +46,8 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
             excludes += "META-INF/INDEX.LIST"
             excludes += "META-INF/io.netty.versions.properties"
+            // Bouncy Castle's license, in each of its jars. The app has it in assets/licenses.
+            excludes += "META-INF/LICENSE.md"
         }
     }
 }
@@ -66,9 +70,9 @@ dependencies {
     implementation("sh.calvin.reorderable:reorderable:2.5.1")
 
     // Pure Java SSH — full BC replaces Android's truncated "BC" provider (X25519, etc.)
-    implementation("com.hierynomus:sshj:0.38.0")
-    implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
-    implementation("org.bouncycastle:bcpkix-jdk18on:1.78.1")
+    implementation("com.hierynomus:sshj:0.50.0")
+    implementation("org.bouncycastle:bcprov-jdk18on:1.87")
+    implementation("org.bouncycastle:bcpkix-jdk18on:1.87")
     implementation("org.slf4j:slf4j-android:1.7.36")
 
     // Termux VT emulator (Apache-2.0) — render/keys only; SSH stays sshj

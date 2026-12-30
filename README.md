@@ -77,19 +77,19 @@ Requires JDK 17+ and Android SDK (platform 34).
 export JAVA_HOME="/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
 export ANDROID_HOME="$HOME/Library/Android/sdk"
 cd android
-./gradlew :app:assembleDebug
+./gradlew :app:assembleRelease
 ```
 
 APK:
 
 ```text
-android/app/build/outputs/apk/debug/app-debug.apk
+android/app/build/outputs/apk/release/app-release.apk
 ```
 
 ### Sideload on DC-1
 
 ```bash
-adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+adb install -r android/app/build/outputs/apk/release/app-release.apk
 ```
 
 ## Build for iOS

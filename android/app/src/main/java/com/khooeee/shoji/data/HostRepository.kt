@@ -9,6 +9,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -25,7 +26,7 @@ class HostRepository(context: Context) {
         decode(prefs[hostsKey].orEmpty())
     }
 
-    /** Without a [password], the saved one stays. */
+    /** Without a [password], the saved one stays, unless the host now signs in with the key. */
     suspend fun upsert(profile: HostProfile, password: String?) {
         withContext(Dispatchers.IO) {
             if (password != null) {
@@ -41,6 +42,14 @@ class HostRepository(context: Context) {
                 }
                 prefs[hostsKey] = encode(current)
             }
+            forgetUnusedPasswords()
+        }
+    }
+
+    /** A host that signs in with the key has no use for the password it had before. */
+    suspend fun forgetUnusedPasswords() {
+        withContext(Dispatchers.IO) {
+            hosts.first().filter { it.signIn == SignIn.Key }.forEach { vault.delete(it.id) }
         }
     }
 
