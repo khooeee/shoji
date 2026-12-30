@@ -71,7 +71,7 @@ To remove a device, delete its line from `~/.ssh/authorized_keys`. It ends with 
 
 ## Build for Android
 
-Requires JDK 17+ and Android SDK (platform 34).
+Requires JDK 17+ and Android SDK (platform 36).
 
 ```bash
 export JAVA_HOME="/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
@@ -91,6 +91,23 @@ android/app/build/outputs/apk/release/app-release.apk
 ```bash
 adb install -r android/app/build/outputs/apk/release/app-release.apk
 ```
+
+### Google Play internal testing
+
+Use the same upload key for every release of `com.khooeee.shoji`. Keep it and its password out of Git and back them up securely. For each update, increase `versionCode` in `android/app/build.gradle.kts`.
+
+From `android/`, set `UPLOAD_KEYSTORE` to the absolute path of your keystore and `UPLOAD_ALIAS` to the key's alias. Sign the bundle when prompted for the password.
+
+```bash
+./gradlew :app:bundlePlay
+cd app/build/outputs/bundle/play
+jarsigner -keystore "$UPLOAD_KEYSTORE" -signedjar shoji.aab app-play.aab "$UPLOAD_ALIAS"
+jarsigner -verify shoji.aab
+```
+
+Upload `shoji.aab` in Play Console under **Test and release → Testing → Internal testing**. Add the testers' Google accounts and share the opt-in link.
+
+Sideloaded and Play builds use different signing keys. Before uninstalling a sideloaded build to switch to Play, save the server details and make sure you can pair again. Uninstalling removes the device key.
 
 ## Build for iOS
 

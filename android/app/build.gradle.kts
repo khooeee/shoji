@@ -6,12 +6,12 @@ plugins {
 
 android {
     namespace = "com.khooeee.shoji"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.khooeee.shoji"
         minSdk = 26
-        targetSdk = 34
+        targetSdk = 36
         versionCode = 2
         versionName = "0.2.0"
     }
@@ -25,6 +25,12 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+        }
+        create("play") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            // Sign the bundle separately with the Play upload key.
+            signingConfig = null
         }
     }
 
