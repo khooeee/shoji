@@ -35,6 +35,11 @@ class HostListViewModel(private val app: ShojiApplication) : AndroidViewModel(ap
     /** Kept here so that it is still there after a visit to a terminal. */
     val selection = HostListSelection()
 
+    init {
+        // Earlier versions kept the password of a server that was changed to the key.
+        viewModelScope.launch { repository.forgetUnusedPasswords() }
+    }
+
     fun save(profile: HostProfile, password: String?) {
         viewModelScope.launch {
             repository.upsert(profile, password)
