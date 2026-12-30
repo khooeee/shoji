@@ -11,6 +11,7 @@ final class HostListViewController: UITableViewController {
         self.navigator = navigator
         super.init(style: .insetGrouped)
         title = "Shoji"
+        navigationItem.leftBarButtonItem = AboutButton.make()
         navigationItem.rightBarButtonItem = UIBarButtonItem(
             systemItem: .add,
             primaryAction: UIAction { [weak self] _ in self?.addServer() }
