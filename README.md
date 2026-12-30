@@ -99,15 +99,15 @@ Use the same upload key for every release of `com.khooeee.shoji`. Keep it and it
 From `android/`, set `UPLOAD_KEYSTORE` to the absolute path of your keystore and `UPLOAD_ALIAS` to the key's alias. Sign the bundle when prompted for the password.
 
 ```bash
-./gradlew :app:bundleRelease
-cd app/build/outputs/bundle/release
-jarsigner -keystore "$UPLOAD_KEYSTORE" -signedjar shoji.aab app-release.aab "$UPLOAD_ALIAS"
+./gradlew :app:bundlePlay
+cd app/build/outputs/bundle/play
+jarsigner -keystore "$UPLOAD_KEYSTORE" -signedjar shoji.aab app-play.aab "$UPLOAD_ALIAS"
 jarsigner -verify shoji.aab
 ```
 
 Upload `shoji.aab` in Play Console under **Test and release → Testing → Internal testing**. Add the testers' Google accounts and share the opt-in link.
 
-The debug and Play builds use different signing keys. Before uninstalling a debug build to switch to Play, save the server details and make sure you can pair again. Uninstalling removes the device key.
+Sideloaded and Play builds use different signing keys. Before uninstalling a sideloaded build to switch to Play, save the server details and make sure you can pair again. Uninstalling removes the device key.
 
 ## Build for iOS
 

@@ -26,6 +26,12 @@ android {
                 "proguard-rules.pro",
             )
         }
+        create("play") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            // Sign the bundle separately with the Play upload key.
+            signingConfig = null
+        }
     }
 
     compileOptions {
