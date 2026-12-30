@@ -124,6 +124,10 @@ The first time, Xcode asks to trust `SwiftTermBuildInfoPlugin`, which comes with
 
 `make check` builds the app for the Simulator without launching it.
 
+## Support and privacy
+
+The [support page](https://khooeee.github.io/shoji/) and [privacy policy](https://khooeee.github.io/shoji/privacy/) are in [`docs/`](docs), which GitHub Pages publishes from `main`. The app and the app stores link to them, so keep their addresses. Update the policy in the same change when an app starts to store or send something new.
+
 ## License
 
 Shoji app code is [MIT](LICENSE).

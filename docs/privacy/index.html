@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shoji Privacy Policy</title>
+  <meta name="description" content="What Shoji keeps on your device, what it sends, and to whom.">
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <nav>
+    <strong>Shoji</strong>
+    <a href="../">Support</a>
+    <a href="./" aria-current="page">Privacy</a>
+  </nav>
+  <main>
+    <h1>Privacy Policy</h1>
+    <p class="quiet">For Shoji on iPhone, iPad and Android. Last changed December 29, 2026.</p>
+
+    <p><strong>Shoji doesn’t collect your data.</strong> It has no account, ads, analytics or tracking. It connects your device straight to the servers you choose, and nothing you do in the app is sent to the developer.</p>
+
+    <h2>What stays on your device</h2>
+    <ul>
+      <li>Your servers: name, address, port, username and start command.</li>
+      <li>Passwords you save. They are in the Keychain on iPhone and iPad, and encrypted with a key from the Android Keystore on Android.</li>
+      <li>The key your device signs in with. The private part can’t leave the device.</li>
+      <li>The identity of each server you trust, so Shoji can warn you if it changes.</li>
+      <li>Your terminal text size.</li>
+    </ul>
+    <p>If you back up your iPhone or iPad, the backup can include your server list. Saved passwords in it can’t be moved to another device.</p>
+
+    <h2>What Shoji sends to your servers</h2>
+    <p>When you connect, the server gets your username, your password or proof that you have the key, your start command, and what you type or paste. This is encrypted with SSH. When you pair, it also gets your device’s public key and what kind of device it is, such as the model.</p>
+    <p>Whoever runs a server decides what it keeps. If it isn’t yours, ask them.</p>
+
+    <h2>Camera and local network</h2>
+    <p>On iPhone and iPad, Shoji asks to use the camera only to scan a pairing QR code. It doesn’t save or send pictures. It asks to use the local network only to reach servers there. You can turn both off in Settings.</p>
+
+    <h2>What others may send the developer</h2>
+    <ul>
+      <li><strong>Apple and Google</strong> may share crash reports and usage statistics, depending on the settings on your device. If you test Shoji through TestFlight, Apple also shares the feedback you send and details about your device. Their own privacy policies apply.</li>
+      <li><strong>Email you send</strong> is used only to help you. Ask for it to be deleted at any time.</li>
+    </ul>
+    <p>None of this is sold, used for ads or shared with anyone else.</p>
+    <p>This website runs on GitHub Pages. GitHub may log visitors’ IP addresses, as its <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">privacy statement</a> explains.</p>
+
+    <h2>Delete your data</h2>
+    <p>Deleting a server in Shoji also deletes its saved password. Deleting the app removes your server list and settings. On iPhone and iPad, delete your servers in Shoji first, because iOS may keep saved passwords after an app is gone. To stop a server from accepting your device, <a href="../">remove its key there</a>.</p>
+
+    <h2>Changes and questions</h2>
+    <p>If this policy changes, the new version will be on this page with a new date. <a href="https://github.com/khooeee/shoji/commits/main/docs/privacy/index.html">Earlier versions</a> stay on GitHub.</p>
+    <p>Shoji is made by Chris Khoo. Email <a href="mailto:chris.khoo@gmail.com?subject=Shoji%20privacy">chris.khoo@gmail.com</a> with any questions.</p>
+  </main>
+</body>
+</html>

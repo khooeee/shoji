@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shoji Support</title>
+  <meta name="description" content="Help and contact for Shoji, an SSH client for iPhone, iPad and Android.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <nav>
+    <strong>Shoji</strong>
+    <a href="./" aria-current="page">Support</a>
+    <a href="privacy/">Privacy</a>
+  </nav>
+  <main>
+    <h1>Support</h1>
+    <p>Shoji is an SSH client for iPhone, iPad and Android. It opens a terminal on your own servers.</p>
+
+    <h2>Contact</h2>
+    <p>Email <a href="mailto:chris.khoo@gmail.com?subject=Shoji">chris.khoo@gmail.com</a>. Say which device you use and what you see on the screen. Please don’t send passwords or private keys.</p>
+    <p>You can also <a href="https://github.com/khooeee/shoji/issues">report a problem on GitHub</a>, where everyone can read it.</p>
+
+    <h2>Add a server</h2>
+    <p>Tap <strong>+</strong>, then choose one of these:</p>
+    <ul>
+      <li><strong>Pair with a Linux machine.</strong> Your device gets its own key, so there is no password to type. Follow the <a href="https://github.com/khooeee/shoji#pair-a-device">pairing steps</a>.</li>
+      <li><strong>Enter by hand.</strong> Type the address and username of any SSH server, and sign in with a password or this device’s key.</li>
+    </ul>
+
+    <h2>Common problems</h2>
+    <dl>
+      <dt>Shoji can’t find the server, or it doesn’t answer</dt>
+      <dd>Check the address, and that your device is on the right network. On iPhone and iPad, also check that Shoji is on under Settings &gt; Privacy &amp; Security &gt; Local Network.</dd>
+      <dt>The server refused the port</dt>
+      <dd>Check that SSH is running on the server and that the port is right. Most servers use port 22.</dd>
+      <dt>The server doesn’t accept the key</dt>
+      <dd>Check the username, then pair again. Or edit the server in Shoji, copy the public key, and add it as a new line in <code>~/.ssh/authorized_keys</code> on the server.</dd>
+      <dt>The pairing code doesn’t work</dt>
+      <dd>A code works once, for 10 minutes. Run <code>npm start</code> again for a new one.</dd>
+      <dt>Shoji says the server’s identity changed</dt>
+      <dd>This is expected if you reinstalled the server. If you didn’t, don’t connect until you know why, because another machine may be answering in its place.</dd>
+      <dt>The server’s security methods aren’t supported</dt>
+      <dd>The server needs an Ed25519 or ECDSA host key and AES-GCM encryption. Updating OpenSSH on the server usually fixes this.</dd>
+    </dl>
+
+    <h2>Remove a device from a server</h2>
+    <p>On the server, delete the device’s line from <code>~/.ssh/authorized_keys</code>. If you paired it, the line ends with the kind of device and the date.</p>
+  </main>
+</body>
+</html>
