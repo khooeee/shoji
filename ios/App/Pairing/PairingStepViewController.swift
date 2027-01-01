@@ -11,13 +11,22 @@ final class PairingStepViewController: UITableViewController {
     private let help: String
     private let isComplete: (String) -> Bool
     private let submit: (String) async throws -> Void
-    private let above: Choice?
+    private let above: [Choice]
     private let below: Choice?
     private lazy var row = TextFieldCell(label: label, placeholder: placeholder) { [weak self] in
         self?.updateButton()
     }
-    /// One row in each section.
-    private lazy var rows = [above.map { Self.cell(for: $0) }, row, below.map { Self.cell(for: $0) }].compactMap(\.self)
+    private enum Section {
+        case choices([Choice])
+        case field
+    }
+    private lazy var sections: [Section] = {
+        var result: [Section] = []
+        if !above.isEmpty { result.append(.choices(above)) }
+        result.append(.field)
+        if let below { result.append(.choices([below])) }
+        return result
+    }()
     private let label: String
     private let placeholder: String
     private let button: UIBarButtonItem
@@ -27,7 +36,7 @@ final class PairingStepViewController: UITableViewController {
         title: String, label: String, placeholder: String, help: String, button: String,
         isComplete: @escaping (String) -> Bool,
         submit: @escaping (String) async throws -> Void,
-        above: Choice? = nil, below: Choice? = nil
+        above: [Choice] = [], below: Choice? = nil
     ) {
         self.label = label
         self.placeholder = placeholder
@@ -76,23 +85,30 @@ final class PairingStepViewController: UITableViewController {
         return cell
     }
 
-    override func numberOfSections(in tableView: UITableView) -> Int { rows.count }
+    override func numberOfSections(in tableView: UITableView) -> Int { sections.count }
 
-    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { 1 }
+    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        switch sections[section] {
+        case .choices(let items): items.count
+        case .field: 1
+        }
+    }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        rows[indexPath.section]
+        switch sections[indexPath.section] {
+        case .choices(let items): Self.cell(for: items[indexPath.row])
+        case .field: row
+        }
     }
 
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-        rows[section] == row ? help : nil
+        if case .field = sections[section] { help } else { nil }
     }
 
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
-        guard task == nil, rows[indexPath.section] != row else { return }
-        let choice = indexPath.section == 0 ? above : below
-        choice?.action(field.text ?? "")
+        guard task == nil, case .choices(let items) = sections[indexPath.section] else { return }
+        items[indexPath.row].action(field.text ?? "")
     }
 
     // MARK: Going on

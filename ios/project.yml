@@ -45,6 +45,7 @@ targets:
         CFBundleVersion: "1"
         LSRequiresIPhoneOS: true
         NSCameraUsageDescription: Shoji uses the camera to scan the QR code of a machine you pair with.
+        NSMicrophoneUsageDescription: Shoji uses the microphone to hear the pairing sound from a machine you pair with.
         NSLocalNetworkUsageDescription: Shoji connects to servers on your network.
         UILaunchScreen: {}
         UIApplicationSupportsIndirectInputEvents: true

@@ -33,6 +33,30 @@ The app does step 1 at all addresses at once and goes on with the best one that 
 
 `npm start` only draws the QR code if the window can show all of it.
 
+## The pairing sound
+
+When `npm start` runs locally in a terminal and the machine has a built-in audio player (`pw-play`, `paplay`, `aplay` or `afplay`), pressing Space plays the same invitation as a 2–3 second sequence of audible two-tone chimes.
+
+**Payload.** Packed compactly into at most 178 bytes:
+
+1. One flags byte: version `1` in the high nibble (`0x10`), and bit `0` set when the port isn't 22.
+2. Seven bytes holding the ten 5-bit code characters MSB-first, followed by six zero bits.
+3. Two big-endian port bytes, only when bit `0` of the flags byte is set.
+4. The UTF-8 username, prefixed with its 1-byte length.
+5. Each address in order: `0x00` followed by four raw bytes for an IPv4 address, or a 1-byte length followed by UTF-8 bytes otherwise.
+
+**Error correction.** Uses the same GF(256) Reed-Solomon field (`0x11d`, roots `2^0 ... 2^(P-1)`) as QR codes:
+
+- **Header (6 bytes):** `[length, crc8(length)]` plus 4 parity bytes, where `crc8` uses polynomial `0x07` and seed `0x53`.
+- **Body:** `payload`, a big-endian CRC-16-CCITT (`0x1021`, init `0xFFFF`) over `[length, ...payload]`, and `P = max(12, floor(((length + 2) * 2 + 9) / 10) * 2)` parity bytes.
+
+**Audio.** 48 kHz mono, 1024-sample FFT bin grid (46.875 Hz/bin), 2048 samples per symbol (1792 active with 256-sample raised-cosine fades, 256 silence), padded with 150 ms of silence before and 100 ms after:
+
+- **Preamble:** six symbols `[A, B, A, B, A, A]`, where `A` plays bins 30 and 102 (1406.25 Hz and 4781.25 Hz) and `B` plays bins 32 and 104 (1500 Hz and 4875 Hz).
+- **Data:** each frame byte `i` is XORed with `((i * 113 + 73) ^ (i * 29)) & 0xff`, then sent as two simultaneous tones: bin `34 + 2 * highNibble` (1593.75–3000 Hz) and bin `68 + 2 * lowNibble` (3187.5–4593.75 Hz).
+
+Once the app hears the invitation, it connects and pairs over SSH in the same way as a scanned QR code.
+
 ## Step 1: is the machine ready?
 
 1. The app connects and notes the host key the server shows. It doesn't trust it yet, but from here on it accepts no other.
