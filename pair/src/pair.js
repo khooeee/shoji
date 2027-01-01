@@ -5,6 +5,7 @@ import { reachableAddresses } from './addresses.js';
 import { chooseAddress } from './choose-address.js';
 import { Invitation } from './invitation.js';
 import { Problem } from './problem.js';
+import { prepareSound } from './sound/play-sound.js';
 import { findHostKeys } from './ssh.js';
 import { welcome } from './welcome.js';
 
@@ -31,12 +32,20 @@ async function pair() {
   const hostKeys = await findHostKeys(port);
   const addresses = await chooseAddress(await reachableAddresses());
   const invitation = new Invitation({ user, port, hostKeys, expires: Date.now() + minutes * 60_000 });
+  const knownAddresses = addresses.flatMap(({ address }) => address ?? []);
+  let sound;
   // This covers every way to stop, including Ctrl+C.
-  process.on('exit', () => invitation.close());
+  process.on('exit', () => {
+    sound?.stop();
+    invitation.close();
+  });
 
   await invitation.open();
-  console.log(welcome({ code: invitation.code, user, port, addresses, minutes }, process.stdout));
+  sound = prepareSound({ code: invitation.code, user, port, addresses: knownAddresses }, invitation.folder);
+  console.log(welcome({ code: invitation.code, user, port, addresses, minutes, hasSound: Boolean(sound) }, process.stdout));
+  sound?.listen();
   const device = await invitation.accepted;
+  sound?.stop();
   console.log(`\nPaired with ${device}. It can sign in with its own key from now on.`);
 }
 

@@ -6,6 +6,8 @@ import com.khooeee.shoji.ssh.ServerIdentity
 import com.khooeee.shoji.ssh.ServerKeyCheck
 import com.khooeee.shoji.ssh.describeConnectionProblem
 import java.io.IOException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.security.KeyPair
 import net.schmizz.sshj.transport.TransportException
 import net.schmizz.sshj.userauth.UserAuthException
@@ -21,7 +23,7 @@ class PairingRequest(private val server: TypedServer, key: KeyPair) {
         try {
             command.output("ready 1", check)
         } catch (e: IOException) {
-            return check.refused ?: throw PairingProblem(describe(e))
+            return check.refused ?: throw describe(e)
         }
         error("No identity is accepted, so this can't sign in.")
     }
@@ -31,20 +33,28 @@ class PairingRequest(private val server: TypedServer, key: KeyPair) {
         val output = try {
             command.output(request, ServerKeyCheck(address, identity))
         } catch (e: IOException) {
-            throw PairingProblem(if (e is UserAuthException && !e.isCausedByConnection()) rejected else describe(e))
+            throw if (e is UserAuthException && !e.isCausedByConnection()) PairingProblem(rejected) else describe(e)
         }
         // The user's shell may print a greeting first.
         return output.lines().lastOrNull { it.isNotBlank() }.orEmpty().trim().split(' ')
     }
 
-    private fun describe(error: IOException): String {
-        val reasons = generateSequence<Throwable>(error) { it.cause }.take(10).map { it.message.orEmpty() }
-        val wasClosed = reasons.any { reason -> listOf("closed", "EOF", "reset").any { it in reason } }
-        if (!wasClosed) {
-            return describeConnectionProblem(error, server.host, server.port, Login.DeviceKey, emptyList())
+    private fun describe(error: IOException): PairingProblem {
+        val causes = generateSequence<Throwable>(error) { it.cause }.take(10).toList()
+        val wasClosed = causes.any { cause -> listOf("closed", "EOF", "reset").any { it in cause.message.orEmpty() } }
+        if (wasClosed) {
+            return PairingProblem(
+                "${server.host} closed the connection. After a few wrong tries it may turn this device away " +
+                    "for a while. Wait a minute, then try again.",
+            )
         }
-        return "${server.host} closed the connection. After a few wrong tries it may turn this device away " +
-            "for a while. Wait a minute, then try again."
+        val isUnreachable = causes.any {
+            it is UnknownHostException ||
+                it is SocketTimeoutException ||
+                it.message.orEmpty().contains("refused", ignoreCase = true)
+        }
+        val message = describeConnectionProblem(error, server.host, server.port, Login.DeviceKey, emptyList())
+        return PairingProblem(message, isUnreachable = isUnreachable)
     }
 
     private fun Throwable.isCausedByConnection(): Boolean =

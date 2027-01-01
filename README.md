@@ -8,7 +8,7 @@ The Android app lives in [`android/`](android), the iPhone and iPad app in [`ios
 
 ## Android features
 
-- Pair with a Linux machine by typing a short code
+- Pair with a Linux machine by sound or by typing a short code
 - Multiple concurrent sessions: tap the title to switch, rename or close them, or to open a new one. With two or more, they also show as tabs
 - Sign in with a password, or with a key that is made on the device and never leaves it
 - Checks each server's identity: asks the first time you connect, and warns you if it changes
@@ -27,7 +27,7 @@ The Android app lives in [`android/`](android), the iPhone and iPad app in [`ios
 
 ## iOS features
 
-- Pair with a Linux machine by scanning a QR code or typing a short code
+- Pair with a Linux machine by scanning a QR code, by sound, or by typing a short code
 - Multiple concurrent sessions: go back to the server list or tap the title to switch, rename or close them
 - Sign in with a password, or with a key that stays on the device and works while the device is unlocked
 - Checks each server's identity: asks the first time you connect, and warns you if it changes
@@ -56,9 +56,10 @@ Pairing lets a phone or tablet sign in to your Linux machine with its own key, w
    npm start
    ```
 
-   If the machine has more than one address, press the number of the one your device should use. A Tailscale address comes first, because it works at home and away. Then it shows a server, such as `pat@laptop.local`, a code, and a QR code that holds both. It uses no packages, so there is no need for `npm install`.
+   If the machine has more than one address, press the number of the one your device should use. A Tailscale address comes first, because it works at home and away. Then it shows a server, such as `pat@laptop.local`, a code, and a QR code that holds both, and lets you press Space to play the pairing sound. It uses no packages, so there is no need for `npm install`.
 2. In Shoji, tap **+**:
    - On an iPhone or iPad, tap **Scan QR Code** and point the camera at it.
+   - Or tap **Pair by Sound** and press Space on the machine to play the pairing sound.
    - Or type the server and go on. Shoji checks that the machine is ready to pair. Then type the code.
 
 A terminal opens, and `npm start` stops by itself. If there is no QR code, make the terminal window bigger and run `npm start` again.

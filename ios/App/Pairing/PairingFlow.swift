@@ -4,7 +4,7 @@ import UIKit
 import VisionKit
 
 /// Adds a server in two steps: ask the machine whether it waits to pair, then give it the code it shows.
-/// Scanning the machine's QR code does both.
+/// Scanning the machine's QR code or hearing its pairing sound does both.
 final class PairingFlow {
     private let navigator: SessionNavigator
     private weak var sheet: UINavigationController?
@@ -24,14 +24,20 @@ final class PairingFlow {
 
     private func serverStep() -> UIViewController {
         let canScan = DataScannerViewController.isSupported
+        var choices: [PairingStepViewController.Choice] = []
+        if canScan { choices.append(("Scan QR Code", "qrcode.viewfinder", { _ in self.scan() })) }
+        choices.append(("Pair by Sound", "waveform", { _ in self.listen() }))
+        let how = canScan
+            ? "scan the QR code, pair by sound, or type the server it shows."
+            : "pair by sound or type the server it shows."
+
         let step = PairingStepViewController(
             title: "Add Server", label: "Server", placeholder: "you@laptop.local",
-            help: "On your Linux machine, run npm start in shoji/pair. Then "
-                + (canScan ? "scan the QR code or type the server it shows." : "type the server it shows."),
+            help: "On your Linux machine, run npm start in shoji/pair. Then \(how)",
             button: "Next",
             isComplete: { TypedServer($0) != nil },
             submit: { try await self.findMachine($0) },
-            above: canScan ? ("Scan QR Code", "qrcode.viewfinder", { _ in self.scan() }) : nil,
+            above: choices,
             below: ("Enter by Hand", nil, { self.enterByHand($0) })
         )
         step.field.keyboardType = .emailAddress
@@ -109,6 +115,29 @@ final class PairingFlow {
     /// Shows the camera, and goes back to the first step to pair with what it saw.
     private func scanner(returningTo step: PairingStepViewController) -> UIViewController {
         InvitationScannerViewController { [weak self, weak step] invitation in
+            // The next screen may follow right away, and two animations would get in each other's way.
+            self?.sheet?.popViewController(animated: false)
+            step?.field.text = invitation.bestServer
+            step?.run { try await self?.pair(with: invitation) }
+        }
+    }
+
+    private func listen() {
+        guard let step = sheet?.topViewController as? PairingStepViewController else { return }
+        step.run {
+            guard await AVAudioApplication.requestRecordPermission() else {
+                throw PairingError(
+                    errorDescription: "Shoji isn’t allowed to use the microphone. Turn it on under Settings > "
+                        + "Privacy & Security > Microphone, or type the server."
+                )
+            }
+            self.sheet?.pushViewController(self.listener(returningTo: step), animated: true)
+        }
+    }
+
+    /// Listens for the pairing sound, and goes back to the first step to pair with what it heard.
+    private func listener(returningTo step: PairingStepViewController) -> UIViewController {
+        InvitationListenerViewController { [weak self, weak step] invitation in
             // The next screen may follow right away, and two animations would get in each other's way.
             self?.sheet?.popViewController(animated: false)
             step?.field.text = invitation.bestServer

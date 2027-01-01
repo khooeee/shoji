@@ -20,7 +20,7 @@ import kotlinx.coroutines.launch
 
 /**
  * One screen of pairing: a field to fill in, and a button that asks the machine before going on.
- * Leaving the screen stops asking. Whatever else there is to choose goes [below].
+ * Leaving the screen stops asking. Extra choices go [above] or [below] the field.
  */
 @Composable
 fun PairingStep(
@@ -37,17 +37,24 @@ fun PairingStep(
     submit: suspend () -> Unit,
     onBack: () -> Unit,
     isLaterStep: Boolean = false,
+    externalBusy: Boolean = false,
+    externalProblem: String? = null,
+    onClearExternalProblem: () -> Unit = {},
+    above: @Composable (isBusy: Boolean) -> Unit = {},
     below: @Composable (isBusy: Boolean) -> Unit = {},
 ) {
-    var isBusy by remember { mutableStateOf(false) }
+    var isSubmitting by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
+    val isBusy = isSubmitting || externalBusy
+    val shownProblem = problem ?: externalProblem
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
 
     fun goOn() {
         if (isBusy || !isComplete) return
-        isBusy = true
+        isSubmitting = true
         problem = null
+        onClearExternalProblem()
         scope.launch {
             try {
                 submit()
@@ -58,7 +65,7 @@ fun PairingStep(
             } catch (e: Exception) {
                 problem = "Couldn't pair: ${e.message ?: e.javaClass.simpleName}"
             } finally {
-                isBusy = false
+                isSubmitting = false
             }
         }
     }
@@ -74,11 +81,16 @@ fun PairingStep(
     ) {
         // The field loses the focus while it is off, so take it back after a wrong try.
         LaunchedEffect(isBusy) { if (!isBusy) focus.requestFocus() }
+        above(isBusy)
         FormGroup(footer = help) {
             FormField(
                 label = label,
                 value = typed,
-                onValueChange = onTyped,
+                onValueChange = {
+                    problem = null
+                    onClearExternalProblem()
+                    onTyped(it)
+                },
                 placeholder = placeholder,
                 onEnter = ::goOn,
                 keyboardType = keyboardType,
@@ -87,7 +99,7 @@ fun PairingStep(
                 focus = focus,
             )
         }
-        problem?.let { FormProblem(it) }
+        shownProblem?.let { FormProblem(it) }
         below(isBusy)
     }
 }
