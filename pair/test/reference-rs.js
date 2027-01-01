@@ -24,17 +24,9 @@ export function rsDecode(received, parityLen) {
   const n = received.length;
   if (n <= parityLen || n > 255) return null;
 
-  const syndromes = new Uint8Array(parityLen);
-  let hasError = false;
-  for (let i = 0; i < parityLen; i++) {
-    const root = gfExp[i];
-    let s = 0;
-    for (let j = 0; j < n; j++) s = gfMul(s, root) ^ received[j];
-    syndromes[i] = s;
-    if (s !== 0) hasError = true;
-  }
+  const syndromes = computeSyndromes(received, parityLen);
   const out = Uint8Array.from(received);
-  if (!hasError) return out.subarray(0, n - parityLen);
+  if (syndromes.every((s) => s === 0)) return out.subarray(0, n - parityLen);
 
   let c = [1];
   let b = [1];
@@ -110,11 +102,17 @@ export function rsDecode(received, parityLen) {
     out[index] ^= gfMul(x, gfDiv(num, den));
   }
 
+  if (!computeSyndromes(out, parityLen).every((s) => s === 0)) return null;
+  return out.subarray(0, n - parityLen);
+}
+
+function computeSyndromes(bytes, parityLen) {
+  const syndromes = new Uint8Array(parityLen);
   for (let i = 0; i < parityLen; i++) {
     const root = gfExp[i];
     let s = 0;
-    for (let j = 0; j < n; j++) s = gfMul(s, root) ^ out[j];
-    if (s !== 0) return null;
+    for (let j = 0; j < bytes.length; j++) s = gfMul(s, root) ^ bytes[j];
+    syndromes[i] = s;
   }
-  return out.subarray(0, n - parityLen);
+  return syndromes;
 }

@@ -41,7 +41,9 @@ public struct MachineSearch: Sendable {
                     if ready.isEmpty { group.addTask { await wait(for: .seconds(2)) } }
                     ready[rank] = pairing
                 case .answer(let rank, .failure(let problem)):
-                    if !problem.isUnreachable { group.addTask { await wait(for: .seconds(5)) } }
+                    if !problem.isUnreachable, problems.values.allSatisfy(\.isUnreachable) {
+                        group.addTask { await wait(for: .seconds(5)) }
+                    }
                     problems[rank] = problem
                 case .waitedEnough:
                     break search

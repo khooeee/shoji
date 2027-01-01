@@ -73,7 +73,7 @@ final class PairingFlow {
             help: "Shoji has the code, but can’t find the machine from here. Type the address you use to "
                 + "reach it.",
             button: "Pair",
-            isComplete: { TypedServer($0) != nil },
+            isComplete: { TypedServer($0, defaultPort: invitation.port) != nil },
             submit: { typed in
                 guard let entry = TypedServer(typed, defaultPort: invitation.port) else { return }
                 try await self.pair(self.begin(with: entry), code: invitation.code)
@@ -100,44 +100,42 @@ final class PairingFlow {
     }
 
     private func scan() {
-        guard let step = sheet?.topViewController as? PairingStepViewController else { return }
-        step.run {
-            guard await AVCaptureDevice.requestAccess(for: .video), DataScannerViewController.isAvailable else {
-                throw PairingError(
-                    errorDescription: "Shoji isn’t allowed to use the camera. Turn it on under Settings > "
-                        + "Privacy & Security > Camera, or type the server."
-                )
-            }
-            self.sheet?.pushViewController(self.scanner(returningTo: step), animated: true)
-        }
-    }
-
-    /// Shows the camera, and goes back to the first step to pair with what it saw.
-    private func scanner(returningTo step: PairingStepViewController) -> UIViewController {
-        InvitationScannerViewController { [weak self, weak step] invitation in
-            // The next screen may follow right away, and two animations would get in each other's way.
-            self?.sheet?.popViewController(animated: false)
-            step?.field.text = invitation.bestServer
-            step?.run { try await self?.pair(with: invitation) }
-        }
+        openCapture(
+            authorize: { await AVCaptureDevice.requestAccess(for: .video) && DataScannerViewController.isAvailable },
+            deniedMessage: "Shoji isn’t allowed to use the camera. Turn it on under Settings > "
+                + "Privacy & Security > Camera, or type the server.",
+            makeScreen: { InvitationScannerViewController(onScan: $0) }
+        )
     }
 
     private func listen() {
+        openCapture(
+            authorize: { await AVAudioApplication.requestRecordPermission() },
+            deniedMessage: "Shoji isn’t allowed to use the microphone. Turn it on under Settings > "
+                + "Privacy & Security > Microphone, or type the server.",
+            makeScreen: { InvitationListenerViewController(onHear: $0) }
+        )
+    }
+
+    /// Asks permission, pushes a capture screen, and returns to the first step to pair with what it found.
+    private func openCapture(
+        authorize: @escaping () async -> Bool,
+        deniedMessage: String,
+        makeScreen: @escaping (@escaping (ScannedInvitation) -> Void) -> UIViewController
+    ) {
         guard let step = sheet?.topViewController as? PairingStepViewController else { return }
         step.run {
-            guard await AVAudioApplication.requestRecordPermission() else {
-                throw PairingError(
-                    errorDescription: "Shoji isn’t allowed to use the microphone. Turn it on under Settings > "
-                        + "Privacy & Security > Microphone, or type the server."
-                )
-            }
-            self.sheet?.pushViewController(self.listener(returningTo: step), animated: true)
+            guard await authorize() else { throw PairingError(deniedMessage) }
+            let screen = self.captureScreen(returningTo: step, makeScreen: makeScreen)
+            self.sheet?.pushViewController(screen, animated: true)
         }
     }
 
-    /// Listens for the pairing sound, and goes back to the first step to pair with what it heard.
-    private func listener(returningTo step: PairingStepViewController) -> UIViewController {
-        InvitationListenerViewController { [weak self, weak step] invitation in
+    private func captureScreen(
+        returningTo step: PairingStepViewController,
+        makeScreen: (@escaping (ScannedInvitation) -> Void) -> UIViewController
+    ) -> UIViewController {
+        makeScreen { [weak self, weak step] invitation in
             // The next screen may follow right away, and two animations would get in each other's way.
             self?.sheet?.popViewController(animated: false)
             step?.field.text = invitation.bestServer
@@ -153,7 +151,7 @@ final class PairingFlow {
         case .notFound:
             sheet?.pushViewController(addressStep(invitation), animated: true)
         case .failed(let problem, let server):
-            throw PairingError(errorDescription: problem.message(for: server, username: username))
+            throw PairingError(problem, server: server, username: username)
         }
     }
 
@@ -197,7 +195,7 @@ final class PairingFlow {
         do {
             return try await work()
         } catch let problem as PairingProblem {
-            throw PairingError(errorDescription: problem.message(for: server, username: username))
+            throw PairingError(problem, server: server, username: username)
         }
     }
 }

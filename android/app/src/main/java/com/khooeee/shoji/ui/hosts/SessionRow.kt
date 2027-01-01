@@ -9,7 +9,7 @@ import com.khooeee.shoji.session.OpenSession
 import com.khooeee.shoji.ui.components.ListRow
 import com.khooeee.shoji.ui.components.MenuItem
 import com.khooeee.shoji.ui.components.RowMenu
-import com.khooeee.shoji.ui.components.sessionStatus
+import com.khooeee.shoji.ui.components.SessionStatus
 
 /** An open session on the first screen. */
 @Composable
@@ -23,7 +23,7 @@ fun SessionRow(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val status = sessionStatus(session)
+    val status = SessionStatus.of(session)
     ListRow(
         icon = status.icon,
         title = session.title,

@@ -26,9 +26,8 @@ nonisolated enum SoundFrame {
 
     /// Repairs and verifies the encoded body, returning the raw payload bytes or `nil`.
     static func decodeBody(_ raw: [UInt8], payloadLength: Int) -> [UInt8]? {
-        let parityLen = parityLength(payloadLength)
-        guard raw.count == payloadLength + 2 + parityLen,
-            let decoded = ReedSolomon.decode(raw, parityLength: parityLen)
+        guard raw.count == bodyLength(for: payloadLength),
+            let decoded = ReedSolomon.decode(raw, parityLength: parityLength(payloadLength))
         else { return nil }
         let payload = Array(decoded.prefix(payloadLength))
         let expectedCrc = (Int(decoded[payloadLength]) << 8) | Int(decoded[payloadLength + 1])

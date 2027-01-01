@@ -33,11 +33,7 @@ fun TypewriterBrandTitle() {
     var cursorLit by remember { mutableStateOf(true) }
 
     LaunchedEffect(Unit) {
-        if (BrandIntro.hasCompleted) {
-            visibleChars = BrandTitle.length
-            showCursor = false
-            return@LaunchedEffect
-        }
+        if (BrandIntro.hasCompleted) return@LaunchedEffect
         try {
             for (i in 1..BrandTitle.length) {
                 visibleChars = i

@@ -1,5 +1,5 @@
-// I, L, O and U are left out because they are easy to misread.
-const alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+import { codeAlphabet } from '../code-alphabet.js';
+
 const version = 1;
 const customPortFlag = 1;
 const maxPayloadBytes = 178;
@@ -29,7 +29,7 @@ function appendCode(bytes, code) {
   let bits = 0;
   let count = 0;
   for (const character of code) {
-    const value = alphabet.indexOf(character);
+    const value = codeAlphabet.indexOf(character);
     if (value < 0) return false;
     bits = (bits << 5) | value;
     count += 5;

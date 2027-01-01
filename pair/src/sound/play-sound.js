@@ -66,10 +66,7 @@ class SoundPlayer {
       this.#child.kill();
       this.#child = undefined;
     }
-    if (this.#hasStatus) {
-      this.#stdout.write('\r\x1b[K');
-      this.#hasStatus = false;
-    }
+    this.#clearStatus();
     if (!this.#isListening) return;
     this.#isListening = false;
     this.#stdin.off('data', this.#onData);

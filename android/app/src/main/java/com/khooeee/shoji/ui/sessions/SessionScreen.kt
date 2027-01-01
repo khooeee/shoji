@@ -104,7 +104,7 @@ fun SessionScreen(
         when {
             isCtrl && keyCode == KEYCODE_TAB -> sessionManager.selectAdjacent(forward = !isShift)
             isCtrl && isShift && keyCode == KEYCODE_N -> leave()
-            isCtrl && isShift && keyCode == KEYCODE_R -> renaming = sessionManager.activeSession()
+            isCtrl && isShift && keyCode == KEYCODE_R -> renaming = active
             problem != null && keyCode in enterKeys -> retry()
             else -> return false
         }
@@ -129,7 +129,7 @@ fun SessionScreen(
     LaunchedEffect(Unit) {
         sessionManager.pendingOpen.collect { pending ->
             if (pending == null) return@collect
-            sessionManager.consumePending()
+            sessionManager.clearPending()
             isStarting = true
             try {
                 val login = when (pending.server.signIn) {

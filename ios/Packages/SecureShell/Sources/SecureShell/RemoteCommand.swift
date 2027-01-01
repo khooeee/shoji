@@ -7,27 +7,10 @@ struct RemoteCommand: Sendable {
     /// Throws a `ShellProblem`, or `CancellationError` when cancelled.
     @concurrent
     func output(of command: String) async throws -> String {
-        let monitor = ConnectionMonitor()
-        let deadline = Task {
-            try await Task.sleep(for: .seconds(30))
-            monitor.timeOut()
-        }
-        defer {
-            deadline.cancel()
-            monitor.close()
-        }
-        do {
-            return try await withTaskCancellationHandler {
-                let session = try await connection.open(.command(command), monitor: monitor)
-                let output = try await read(session)
-                if let problem = monitor.problem { throw problem }
-                return output
-            } onCancel: {
-                monitor.close()
-            }
-        } catch {
-            try Task.checkCancellation()
-            throw monitor.problem ?? ShellProblem(error)
+        try await connection.run(.command(command), timeout: .seconds(30)) { session, monitor in
+            let output = try await read(session)
+            if let problem = monitor.problem { throw problem }
+            return output
         }
     }
 

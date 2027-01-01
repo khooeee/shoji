@@ -7,7 +7,7 @@ struct TypedServer {
     let server: ServerAddress
 
     /// Returns `nil` while something is missing.
-    init?(_ typed: String, defaultPort: Int = 22) {
+    init?(_ typed: String, defaultPort: Int = ServerAddress.defaultPort) {
         let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let at = text.lastIndex(of: "@"), !text.contains(where: \.isWhitespace) else { return nil }
         username = String(text[..<at])
@@ -21,7 +21,7 @@ struct TypedServer {
             host = host[..<colon]
         }
         if host.hasPrefix("["), host.hasSuffix("]") { host = host.dropFirst().dropLast() }
-        guard !username.isEmpty, !host.isEmpty, (1...65535).contains(port) else { return nil }
+        guard !username.isEmpty, !host.isEmpty, ServerAddress.validPorts.contains(port) else { return nil }
         server = ServerAddress(host: String(host), port: port)
     }
 }

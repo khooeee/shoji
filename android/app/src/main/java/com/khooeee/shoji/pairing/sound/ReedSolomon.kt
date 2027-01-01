@@ -24,18 +24,27 @@ object ReedSolomon {
         if (n <= parityLen || n > 255) return null
 
         val data = IntArray(n) { received[it].toInt() and 0xff }
-        val syndromes = IntArray(parityLen)
-        var hasError = false
-        for (i in 0 until parityLen) {
-            val root = exp[i]
-            var s = 0
-            for (j in 0 until n) s = mul(s, root) xor data[j]
-            syndromes[i] = s
-            if (s != 0) hasError = true
-        }
-        if (!hasError) return received.copyOf(n - parityLen)
+        val syndromes = computeSyndromes(data, parityLen)
+        if (syndromes.all { it == 0 }) return received.copyOf(n - parityLen)
 
-        // Berlekamp-Massey finds the error-locator polynomial c(z).
+        val locator = errorLocator(syndromes, parityLen) ?: return null
+        val positions = errorPositions(locator, n) ?: return null
+        val omega = errorEvaluator(syndromes, locator, parityLen)
+        if (!repairErrors(data, locator, omega, positions)) return null
+        if (!computeSyndromes(data, parityLen).all { it == 0 }) return null
+
+        return ByteArray(n - parityLen) { data[it].toByte() }
+    }
+
+    private fun computeSyndromes(data: IntArray, parityLen: Int): IntArray = IntArray(parityLen) { i ->
+        val root = exp[i]
+        var s = 0
+        for (byte in data) s = mul(s, root) xor byte
+        s
+    }
+
+    /** Berlekamp-Massey finds the error-locator polynomial c(z), or null if errors exceed capacity. */
+    private fun errorLocator(syndromes: IntArray, parityLen: Int): IntArray? {
         var c = intArrayOf(1)
         var b = intArrayOf(1)
         var l = 0
@@ -64,76 +73,68 @@ object ReedSolomon {
                 }
             }
         }
-        if (l > parityLen / 2) return null
+        return if (l <= parityLen / 2) c.copyOf(l + 1) else null
+    }
 
-        // Chien search finds every damaged byte index.
-        val errorIndices = IntArray(l)
-        val errorPowers = IntArray(l)
+    /** Chien search finds every damaged byte index and power position, or null on root mismatch. */
+    private fun errorPositions(locator: IntArray, n: Int): IntArray? {
+        val errorCount = locator.size - 1
+        val indices = IntArray(errorCount)
         var found = 0
         for (index in 0 until n) {
             val pos = n - 1 - index
             val xInv = exp[(255 - pos) % 255]
             var sum = 0
             var power = 1
-            for (coef in c) {
+            for (coef in locator) {
                 sum = sum xor mul(coef, power)
                 power = mul(power, xInv)
             }
             if (sum == 0) {
-                if (found >= l) return null
-                errorIndices[found] = index
-                errorPowers[found] = pos
-                found++
+                if (found >= errorCount) return null
+                indices[found++] = index
             }
         }
-        if (found != l) return null
+        return if (found == errorCount) indices else null
+    }
 
-        // Error evaluator omega(z) = (S(z) * c(z)) mod z^parityLen.
-        val omega = IntArray(parityLen)
-        for (i in 0 until parityLen) {
+    /** Error evaluator omega(z) = (S(z) * c(z)) mod z^parityLen. */
+    private fun errorEvaluator(syndromes: IntArray, locator: IntArray, parityLen: Int): IntArray =
+        IntArray(parityLen) { i ->
             var sum = 0
-            val limit = minOf(c.size - 1, i)
-            for (j in 0..limit) sum = sum xor mul(c[j], syndromes[i - j])
-            omega[i] = sum
+            for (j in 0..minOf(locator.size - 1, i)) sum = sum xor mul(locator[j], syndromes[i - j])
+            sum
         }
 
-        // Forney error magnitudes for first consecutive root 2^0.
-        for (e in 0 until l) {
-            val index = errorIndices[e]
-            val pos = errorPowers[e]
+    /** Forney error magnitudes for first consecutive root 2^0. */
+    private fun repairErrors(data: IntArray, locator: IntArray, omega: IntArray, indices: IntArray): Boolean {
+        val n = data.size
+        for (index in indices) {
+            val pos = n - 1 - index
             val x = exp[pos % 255]
             val xInv = exp[(255 - pos) % 255]
             val xInv2 = mul(xInv, xInv)
 
             var num = 0
             var p = 1
-            for (i in 0 until parityLen) {
-                num = num xor mul(omega[i], p)
+            for (coef in omega) {
+                num = num xor mul(coef, p)
                 p = mul(p, xInv)
             }
 
             var den = 0
             var p2 = 1
             var i = 1
-            while (i < c.size) {
-                den = den xor mul(c[i], p2)
+            while (i < locator.size) {
+                den = den xor mul(locator[i], p2)
                 p2 = mul(p2, xInv2)
                 i += 2
             }
-            if (den == 0) return null
+            if (den == 0) return false
 
             data[index] = data[index] xor mul(x, div(num, den))
         }
-
-        // Confirm every syndrome is zero after repair.
-        for (i in 0 until parityLen) {
-            val root = exp[i]
-            var s = 0
-            for (j in 0 until n) s = mul(s, root) xor data[j]
-            if (s != 0) return null
-        }
-
-        return ByteArray(n - parityLen) { data[it].toByte() }
+        return true
     }
 
     private fun mul(a: Int, b: Int): Int = if (a == 0 || b == 0) 0 else exp[log[a] + log[b]]

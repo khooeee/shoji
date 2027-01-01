@@ -7,7 +7,7 @@ import androidx.compose.runtime.Composable
 
 /** Text fields in greys that stay readable on the Daylight's display, errors included. */
 @Composable
-fun hostFieldColors(): TextFieldColors = OutlinedTextFieldDefaults.colors(
+fun dialogFieldColors(): TextFieldColors = OutlinedTextFieldDefaults.colors(
     focusedBorderColor = MaterialTheme.colorScheme.outline,
     unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
     cursorColor = MaterialTheme.colorScheme.onSurface,

@@ -1,5 +1,11 @@
 package com.khooeee.shoji.ui.components
 
+import android.view.KeyCharacterMap
+import android.view.KeyEvent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,10 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,10 +24,19 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import android.view.KeyCharacterMap
-import android.view.KeyEvent
 import com.khooeee.shoji.terminal.ExtraKeysState
 import com.termux.view.TerminalView
+
+private val navKeys = listOf(
+    "←" to KeyEvent.KEYCODE_DPAD_LEFT,
+    "↑" to KeyEvent.KEYCODE_DPAD_UP,
+    "↓" to KeyEvent.KEYCODE_DPAD_DOWN,
+    "→" to KeyEvent.KEYCODE_DPAD_RIGHT,
+    "HOME" to KeyEvent.KEYCODE_MOVE_HOME,
+    "END" to KeyEvent.KEYCODE_MOVE_END,
+    "PGUP" to KeyEvent.KEYCODE_PAGE_UP,
+    "PGDN" to KeyEvent.KEYCODE_PAGE_DOWN,
+)
 
 @Composable
 fun ExtraKeysBar(
@@ -33,6 +44,14 @@ fun ExtraKeysBar(
     terminalView: TerminalView?,
     modifier: Modifier = Modifier,
 ) {
+    @Composable
+    fun keyButton(label: String, keyCode: Int) {
+        ExtraKeyButton(label = label, onClick = {
+            sendKey(terminalView, keyCode)
+            state.consumeOneShot()
+        })
+    }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -48,65 +67,16 @@ fun ExtraKeysBar(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ExtraKeyButton(label = "ESC", onClick = {
-                sendKey(terminalView, KeyEvent.KEYCODE_ESCAPE)
-                state.consumeOneShot()
-            })
-            ExtraKeyButton(label = "TAB", onClick = {
-                sendKey(terminalView, KeyEvent.KEYCODE_TAB)
-                state.consumeOneShot()
-            })
+            keyButton("ESC", KeyEvent.KEYCODE_ESCAPE)
+            keyButton("TAB", KeyEvent.KEYCODE_TAB)
             ExtraKeyButton(label = "PASTE", onClick = {
                 terminalView?.currentSession?.onPasteTextFromClipboard()
                 state.consumeOneShot()
             })
-            ExtraKeyButton(
-                label = "CTRL",
-                active = state.ctrl,
-                onClick = { state.toggleCtrl() },
-            )
-            ExtraKeyButton(
-                label = "ALT",
-                active = state.alt,
-                onClick = { state.toggleAlt() },
-            )
-            ExtraKeyButton(
-                label = "SHIFT",
-                active = state.shift,
-                onClick = { state.toggleShift() },
-            )
-            ExtraKeyButton(label = "←", onClick = {
-                sendKey(terminalView, KeyEvent.KEYCODE_DPAD_LEFT)
-                state.consumeOneShot()
-            })
-            ExtraKeyButton(label = "↑", onClick = {
-                sendKey(terminalView, KeyEvent.KEYCODE_DPAD_UP)
-                state.consumeOneShot()
-            })
-            ExtraKeyButton(label = "↓", onClick = {
-                sendKey(terminalView, KeyEvent.KEYCODE_DPAD_DOWN)
-                state.consumeOneShot()
-            })
-            ExtraKeyButton(label = "→", onClick = {
-                sendKey(terminalView, KeyEvent.KEYCODE_DPAD_RIGHT)
-                state.consumeOneShot()
-            })
-            ExtraKeyButton(label = "HOME", onClick = {
-                sendKey(terminalView, KeyEvent.KEYCODE_MOVE_HOME)
-                state.consumeOneShot()
-            })
-            ExtraKeyButton(label = "END", onClick = {
-                sendKey(terminalView, KeyEvent.KEYCODE_MOVE_END)
-                state.consumeOneShot()
-            })
-            ExtraKeyButton(label = "PGUP", onClick = {
-                sendKey(terminalView, KeyEvent.KEYCODE_PAGE_UP)
-                state.consumeOneShot()
-            })
-            ExtraKeyButton(label = "PGDN", onClick = {
-                sendKey(terminalView, KeyEvent.KEYCODE_PAGE_DOWN)
-                state.consumeOneShot()
-            })
+            ExtraKeyButton(label = "CTRL", active = state.ctrl, onClick = state::toggleCtrl)
+            ExtraKeyButton(label = "ALT", active = state.alt, onClick = state::toggleAlt)
+            ExtraKeyButton(label = "SHIFT", active = state.shift, onClick = state::toggleShift)
+            for ((label, keyCode) in navKeys) keyButton(label, keyCode)
         }
     }
 }
@@ -149,27 +119,8 @@ private fun ExtraKeyButton(
 private fun sendKey(terminalView: TerminalView?, keyCode: Int) {
     val view = terminalView ?: return
     val now = System.currentTimeMillis()
-    val down = KeyEvent(
-        now,
-        now,
-        KeyEvent.ACTION_DOWN,
-        keyCode,
-        0,
-        0,
-        KeyCharacterMap.VIRTUAL_KEYBOARD,
-        0,
-    )
-    val up = KeyEvent(
-        now,
-        now,
-        KeyEvent.ACTION_UP,
-        keyCode,
-        0,
-        0,
-        KeyCharacterMap.VIRTUAL_KEYBOARD,
-        0,
-    )
-    view.onKeyDown(keyCode, down)
-    view.onKeyUp(keyCode, up)
+    fun event(action: Int) = KeyEvent(now, now, action, keyCode, 0, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0)
+    view.onKeyDown(keyCode, event(KeyEvent.ACTION_DOWN))
+    view.onKeyUp(keyCode, event(KeyEvent.ACTION_UP))
     if (!view.hasFocus()) view.requestFocus()
 }

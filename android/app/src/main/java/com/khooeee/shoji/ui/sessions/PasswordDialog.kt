@@ -20,7 +20,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.khooeee.shoji.data.HostProfile
-import com.khooeee.shoji.ui.components.hostFieldColors
+import com.khooeee.shoji.ui.components.dialogFieldColors
 
 /** Asks for a password that isn't saved. */
 @Composable
@@ -48,7 +48,7 @@ fun PasswordDialog(
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    colors = hostFieldColors(),
+                    colors = dialogFieldColors(),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

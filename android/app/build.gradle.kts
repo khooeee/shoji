@@ -51,7 +51,6 @@ android {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
             excludes += "META-INF/INDEX.LIST"
-            excludes += "META-INF/io.netty.versions.properties"
             // Bouncy Castle's license, in each of its jars. The app has it in assets/licenses.
             excludes += "META-INF/LICENSE.md"
         }
@@ -64,12 +63,10 @@ dependencies {
 
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.activity:activity-compose:1.9.3")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.navigation:navigation-compose:2.8.4")
     implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
@@ -83,6 +80,4 @@ dependencies {
 
     // Termux VT emulator (Apache-2.0) — render/keys only; SSH stays sshj
     implementation(project(":terminal-view"))
-
-    debugImplementation("androidx.compose.ui:ui-tooling")
 }

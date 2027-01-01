@@ -16,7 +16,7 @@ class KnownServers(context: Context) {
     }
 
     fun remember(identity: ServerIdentity) {
-        prefs.edit().putString(identity.address, "${identity.algorithm} ${identity.publicKey}").apply()
+        prefs.edit().putString(identity.address, identity.openSshKey).apply()
     }
 
     companion object {

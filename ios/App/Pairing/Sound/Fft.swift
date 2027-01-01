@@ -2,12 +2,12 @@ import Foundation
 
 /// Reusable radix-2 FFT with a Hann window for tone detection.
 nonisolated struct Fft: Sendable {
-    let size: Int
+    private let size: Int
     private let hann: [Double]
     private var re: [Double]
     private var im: [Double]
 
-    init(size: Int = 1024) {
+    init(size: Int) {
         precondition(size > 0 && (size & (size - 1)) == 0, "FFT size must be a power of two.")
         self.size = size
         hann = (0..<size).map { 0.5 * (1.0 - cos(2.0 * Double.pi * Double($0) / Double(size))) }

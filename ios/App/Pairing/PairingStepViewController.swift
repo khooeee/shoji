@@ -1,4 +1,3 @@
-import SecureShell
 import UIKit
 
 /// One screen of pairing: a field to fill in, and a button that asks the machine before going on.
@@ -6,13 +5,13 @@ final class PairingStepViewController: UITableViewController {
     /// Another way to go on, in a row above or below the field. It gets what is typed so far.
     typealias Choice = (title: String, symbol: String?, action: (String) -> Void)
 
+    private static let choiceReuseID = "choice"
+
     var field: UITextField { row.field }
 
     private let help: String
     private let isComplete: (String) -> Bool
     private let submit: (String) async throws -> Void
-    private let above: [Choice]
-    private let below: Choice?
     private lazy var row = TextFieldCell(label: label, placeholder: placeholder) { [weak self] in
         self?.updateButton()
     }
@@ -20,16 +19,10 @@ final class PairingStepViewController: UITableViewController {
         case choices([Choice])
         case field
     }
-    private lazy var sections: [Section] = {
-        var result: [Section] = []
-        if !above.isEmpty { result.append(.choices(above)) }
-        result.append(.field)
-        if let below { result.append(.choices([below])) }
-        return result
-    }()
+    private let sections: [Section]
     private let label: String
     private let placeholder: String
-    private let button: UIBarButtonItem
+    private let button = UIBarButtonItem()
     private var task: Task<Void, Never>?
 
     init(
@@ -41,11 +34,13 @@ final class PairingStepViewController: UITableViewController {
         self.label = label
         self.placeholder = placeholder
         self.help = help
-        self.button = UIBarButtonItem(title: button)
         self.isComplete = isComplete
         self.submit = submit
-        self.above = above
-        self.below = below
+        var sections: [Section] = []
+        if !above.isEmpty { sections.append(.choices(above)) }
+        sections.append(.field)
+        if let below { sections.append(.choices([below])) }
+        self.sections = sections
         super.init(style: .insetGrouped)
         self.title = title
         self.button.style = .prominent
@@ -58,6 +53,7 @@ final class PairingStepViewController: UITableViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        tableView.register(UITableViewCell.self, forCellReuseIdentifier: Self.choiceReuseID)
         field.enablesReturnKeyAutomatically = true
         field.addAction(UIAction { [weak self] _ in self?.goOn() }, for: .primaryActionTriggered)
         updateButton()
@@ -75,16 +71,6 @@ final class PairingStepViewController: UITableViewController {
 
     // MARK: Rows
 
-    private static func cell(for choice: Choice) -> UITableViewCell {
-        let cell = UITableViewCell()
-        var content = UIListContentConfiguration.cell()
-        content.text = choice.title
-        content.textProperties.color = .tintColor
-        content.image = choice.symbol.flatMap(UIImage.init(systemName:))
-        cell.contentConfiguration = content
-        return cell
-    }
-
     override func numberOfSections(in tableView: UITableView) -> Int { sections.count }
 
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
@@ -96,8 +82,13 @@ final class PairingStepViewController: UITableViewController {
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         switch sections[indexPath.section] {
-        case .choices(let items): Self.cell(for: items[indexPath.row])
-        case .field: row
+        case .choices(let items):
+            let cell = tableView.dequeueReusableCell(withIdentifier: Self.choiceReuseID, for: indexPath)
+            let choice = items[indexPath.row]
+            cell.contentConfiguration = UIListContentConfiguration.action(title: choice.title, symbol: choice.symbol)
+            return cell
+        case .field:
+            return row
         }
     }
 

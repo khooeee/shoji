@@ -25,9 +25,8 @@ object SoundFrame {
 
     /** Repairs and verifies the encoded body, returning the raw payload bytes or null. */
     fun decodeBody(raw: ByteArray, payloadLength: Int): ByteArray? {
-        val parityLen = parityLength(payloadLength)
-        if (raw.size != payloadLength + 2 + parityLen) return null
-        val decoded = ReedSolomon.decode(raw, parityLen) ?: return null
+        if (raw.size != bodyLength(payloadLength)) return null
+        val decoded = ReedSolomon.decode(raw, parityLength(payloadLength)) ?: return null
         val payload = decoded.copyOf(payloadLength)
         val expectedCrc = ((decoded[payloadLength].toInt() and 0xff) shl 8) or
             (decoded[payloadLength + 1].toInt() and 0xff)

@@ -1,5 +1,6 @@
 package com.khooeee.shoji.pairing
 
+import com.khooeee.shoji.ssh.serverLogin
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
@@ -14,14 +15,9 @@ data class PairingInvitation(
 ) {
     /** The first server, written the way the machine shows it. */
     val bestServer: String?
-        get() = servers.firstOrNull()?.let { server ->
-            val host = if (':' in server.host && port != 22) "[${server.host}]" else server.host
-            if (port == 22) "$username@$host" else "$username@$host:$port"
-        }
+        get() = servers.firstOrNull()?.let { serverLogin(username, it.host, port) }
 
     companion object {
-        private const val ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
-
         /** Decodes a compact binary payload from a pairing sound, or null if malformed. */
         fun fromSoundBytes(bytes: ByteArray): PairingInvitation? {
             if (bytes.size < 9) return null
@@ -29,19 +25,7 @@ data class PairingInvitation(
             if ((flags ushr 4) != 1 || (flags and 0x0e) != 0) return null
             val hasCustomPort = (flags and 0x01) != 0
 
-            val codeText = StringBuilder(10)
-            var bits = 0
-            var count = 0
-            for (i in 1..7) {
-                bits = (bits shl 8) or (bytes[i].toInt() and 0xff)
-                count += 8
-                while (count >= 5 && codeText.length < 10) {
-                    count -= 5
-                    codeText.append(ALPHABET[(bits ushr count) and 0x1f])
-                }
-            }
-            if ((bits and 0x3f) != 0) return null
-            val code = PairingCode.read(codeText.toString()) ?: return null
+            val code = PairingCode.fromSoundBytes(bytes, offset = 1) ?: return null
 
             var offset = 8
             val port = if (hasCustomPort) {
@@ -56,10 +40,8 @@ data class PairingInvitation(
 
             if (offset >= bytes.size) return null
             val userLen = bytes[offset++].toInt() and 0xff
-            if (userLen == 0 || offset + userLen > bytes.size) return null
-            val username = decodeUtf8(bytes, offset, userLen) ?: return null
+            val username = readToken(bytes, offset, userLen) ?: return null
             offset += userLen
-            if (username.isEmpty() || username.any(Char::isWhitespace)) return null
 
             val servers = mutableListOf<TypedServer>()
             while (offset < bytes.size) {
@@ -73,10 +55,8 @@ data class PairingInvitation(
                     offset += 4
                     "$b0.$b1.$b2.$b3"
                 } else {
-                    if (offset + tag > bytes.size) return null
-                    val text = decodeUtf8(bytes, offset, tag) ?: return null
+                    val text = readToken(bytes, offset, tag) ?: return null
                     offset += tag
-                    if (text.isEmpty() || text.any(Char::isWhitespace)) return null
                     text
                 }
                 servers += TypedServer(username, host, port)
@@ -85,14 +65,18 @@ data class PairingInvitation(
             return PairingInvitation(code, username, port, servers)
         }
 
-        private fun decodeUtf8(bytes: ByteArray, offset: Int, length: Int): String? = try {
-            Charsets.UTF_8.newDecoder()
-                .onMalformedInput(CodingErrorAction.REPORT)
-                .onUnmappableCharacter(CodingErrorAction.REPORT)
-                .decode(ByteBuffer.wrap(bytes, offset, length))
-                .toString()
-        } catch (_: CharacterCodingException) {
-            null
+        private fun readToken(bytes: ByteArray, offset: Int, length: Int): String? {
+            if (length <= 0 || offset + length > bytes.size) return null
+            val text = try {
+                Charsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(bytes, offset, length))
+                    .toString()
+            } catch (_: CharacterCodingException) {
+                return null
+            }
+            return text.takeUnless { it.any(Char::isWhitespace) }
         }
     }
 }

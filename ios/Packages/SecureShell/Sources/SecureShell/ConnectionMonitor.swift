@@ -34,6 +34,14 @@ final class ConnectionMonitor: ChannelInboundHandler, Sendable {
         fail(state.withLock(\.delay) ?? .noAnswer)
     }
 
+    /// Calls `timeOut()` unless the returned task is cancelled before `duration` passes.
+    func scheduleTimeout(after duration: Duration) -> Task<Void, any Error> {
+        Task {
+            try await Task.sleep(for: duration)
+            timeOut()
+        }
+    }
+
     func close() {
         let channel = state.withLock { state in
             state.isClosed = true

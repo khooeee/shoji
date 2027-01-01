@@ -11,11 +11,7 @@ public struct AuthorizedKey: Sendable {
     public var line: String { "\(publicKey) \(comment)" }
 
     public init(_ key: SecureEnclave.P256.Signing.PrivateKey, comment: String) {
-        self.init(NIOSSHPrivateKey(secureEnclaveP256Key: key).publicKey, comment: comment)
-    }
-
-    init(_ key: NIOSSHPublicKey, comment: String) {
-        publicKey = String(openSSHPublicKey: key)
+        publicKey = String(openSSHPublicKey: NIOSSHPrivateKey(secureEnclaveP256Key: key).publicKey)
         self.comment = comment
     }
 }

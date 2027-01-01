@@ -22,11 +22,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -39,6 +34,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.khooeee.shoji.ui.components.onEnterKey
 
 /**
  * A row of a [FormGroup] with a label on the left and the text to edit on the right. A [menu] button can
@@ -107,11 +103,7 @@ fun FormField(
                 .padding(vertical = 14.dp)
                 .focusRequester(focus)
                 .semantics { contentDescription = label }
-                .onPreviewKeyEvent { event ->
-                    val isEnter = event.key == Key.Enter || event.key == Key.NumPadEnter
-                    if (isEnter && event.type == KeyEventType.KeyDown) onEnter()
-                    isEnter
-                },
+                .onEnterKey(onEnter),
         )
         menu?.invoke()
     }

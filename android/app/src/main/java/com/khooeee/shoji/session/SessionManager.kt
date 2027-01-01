@@ -3,6 +3,7 @@ package com.khooeee.shoji.session
 import android.os.Handler
 import android.os.Looper
 import com.khooeee.shoji.data.HostProfile
+import com.khooeee.shoji.data.unusedName
 import com.khooeee.shoji.ssh.SshShell
 import com.termux.terminal.TerminalSession
 import java.util.UUID
@@ -41,12 +42,6 @@ class SessionManager {
         _pendingOpen.value = PendingOpen(server, retry = session)
     }
 
-    fun consumePending(): PendingOpen? {
-        val pending = _pendingOpen.value ?: return null
-        _pendingOpen.value = null
-        return pending
-    }
-
     fun clearPending() {
         _pendingOpen.value = null
     }
@@ -77,16 +72,7 @@ class SessionManager {
         val trimmed = newTitle.trim()
         if (trimmed.isEmpty()) return
         val current = _sessions.value.find { it.id == id } ?: return
-        if (current.title.equals(trimmed, ignoreCase = true)) {
-            if (current.title != trimmed) {
-                _sessions.update { list ->
-                    list.map { session ->
-                        if (session.id == id) session.copy(title = trimmed) else session
-                    }
-                }
-            }
-            return
-        }
+        if (current.title == trimmed) return
         val taken = _sessions.value.any { session ->
             session.id != id && session.title.equals(trimmed, ignoreCase = true)
         }
@@ -97,9 +83,6 @@ class SessionManager {
             }
         }
     }
-
-    fun activeSession(): OpenSession? =
-        _sessions.value.find { it.id == _activeId.value }
 
     fun setActive(id: String) {
         if (_sessions.value.any { it.id == id }) {
@@ -140,7 +123,7 @@ class SessionManager {
         val open = OpenSession(
             id = UUID.randomUUID().toString(),
             server = pending.server,
-            title = uniqueTitle(pending.server.title),
+            title = unusedName(pending.server.title.trim().ifEmpty { "Session" }, _sessions.value.map { it.title }),
             shell = shell,
             terminalSession = terminalSession,
         )
@@ -159,16 +142,11 @@ class SessionManager {
     fun disconnect(id: String) {
         val open = _sessions.value.find { it.id == id } ?: return
         val terminal = open.terminalSession
-        if (terminal != null && terminal.isRunning) {
+        if (terminal.isRunning) {
             terminal.finishIfRunning()
         } else {
             remove(id)
         }
-    }
-
-    fun disconnectActive() {
-        val id = _activeId.value ?: return
-        disconnect(id)
     }
 
     /** The shell has ended, or the user closed it. After a problem, a session stays until the user decides. */
@@ -179,24 +157,6 @@ class SessionManager {
     fun onTitleChanged(terminal: TerminalSession) {
         val open = _sessions.value.find { it.terminalSession === terminal } ?: return
         open.shellTitle.value = terminal.title.orEmpty().trim()
-    }
-
-    fun sessionCountForHost(hostProfileId: String): Int =
-        _sessions.value.count { it.server.id == hostProfileId }
-
-    private fun uniqueTitle(base: String): String {
-        val root = base.trim().ifEmpty { "Session" }
-        if (_sessions.value.none { it.title.equals(root, ignoreCase = true) }) {
-            return root
-        }
-        var n = 2
-        while (true) {
-            val candidate = "$root $n"
-            if (_sessions.value.none { it.title.equals(candidate, ignoreCase = true) }) {
-                return candidate
-            }
-            n++
-        }
     }
 
     private fun remove(id: String) {

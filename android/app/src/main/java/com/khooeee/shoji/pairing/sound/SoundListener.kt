@@ -7,10 +7,10 @@ import android.media.MediaRecorder
 import com.khooeee.shoji.pairing.PairingInvitation
 import com.khooeee.shoji.pairing.PairingProblem
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+
+private const val MIC_ERROR = "Couldn't use the microphone."
 
 /**
  * Listens through the microphone until it hears a valid Shoji pairing invitation, reporting the
@@ -18,8 +18,7 @@ import kotlinx.coroutines.withContext
  */
 @SuppressLint("MissingPermission")
 suspend fun listenForInvitation(onLevel: (Float) -> Unit): PairingInvitation = withContext(Dispatchers.Default) {
-    val opened = openRecorder() ?: throw PairingProblem("Couldn't use the microphone.")
-    val (recorder, sampleRate) = opened
+    val (recorder, sampleRate) = openRecorder() ?: throw PairingProblem(MIC_ERROR)
     val decoder = SoundDecoder(sampleRate)
     val pcm = ShortArray(1024)
     val floats = FloatArray(pcm.size)
@@ -29,19 +28,21 @@ suspend fun listenForInvitation(onLevel: (Float) -> Unit): PairingInvitation = w
         try {
             recorder.startRecording()
         } catch (_: IllegalStateException) {
-            throw PairingProblem("Couldn't use the microphone.")
+            throw PairingProblem(MIC_ERROR)
         }
         if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
-            throw PairingProblem("Couldn't use the microphone.")
+            throw PairingProblem(MIC_ERROR)
         }
 
-        while (currentCoroutineContext().isActive) {
+        var invitation: PairingInvitation? = null
+        while (invitation == null) {
+            ensureActive()
             val read = recorder.read(pcm, 0, pcm.size)
             if (read < 0) throw PairingProblem("Couldn't read from the microphone.")
             if (read == 0) continue
 
             for (i in 0 until read) floats[i] = pcm[i] / 32768f
-            val invitation = decoder.feed(floats, read)
+            invitation = decoder.feed(floats, read)
 
             val now = System.nanoTime()
             if (now - lastLevelAt >= 60_000_000L) {
@@ -49,11 +50,8 @@ suspend fun listenForInvitation(onLevel: (Float) -> Unit): PairingInvitation = w
                 val level = decoder.level
                 withContext(Dispatchers.Main) { onLevel(level) }
             }
-
-            if (invitation != null) return@withContext invitation
         }
-        currentCoroutineContext().ensureActive()
-        error("Stopped listening without an invitation.")
+        invitation
     } finally {
         runCatching { recorder.stop() }
         recorder.release()
@@ -87,7 +85,7 @@ private fun openRecorder(): Pair<AudioRecord, Int>? {
                     bufferBytes,
                 )
             } catch (_: SecurityException) {
-                throw PairingProblem("Shoji isn't allowed to use the microphone. Turn it on in Settings, or type the server.")
+                throw PairingProblem(PairingProblem.MIC_DENIED)
             } catch (_: IllegalArgumentException) {
                 continue
             }

@@ -3,9 +3,9 @@ package com.khooeee.shoji.data
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
-import android.util.Base64
 import java.nio.ByteBuffer
 import java.security.KeyStore
+import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -50,11 +50,11 @@ class PasswordVault(context: Context) {
             .put(iv)
             .put(ciphertext)
             .array()
-        return Base64.encodeToString(packed, Base64.NO_WRAP)
+        return Base64.getEncoder().encodeToString(packed)
     }
 
     private fun decrypt(packedBase64: String): String {
-        val packed = Base64.decode(packedBase64, Base64.NO_WRAP)
+        val packed = Base64.getDecoder().decode(packedBase64)
         val buffer = ByteBuffer.wrap(packed)
         val ivSize = buffer.int
         val iv = ByteArray(ivSize)

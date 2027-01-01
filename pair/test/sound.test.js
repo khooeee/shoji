@@ -43,6 +43,16 @@ function gaussianNoise(rng) {
   return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * rng());
 }
 
+function resample(samples, inputPerOutput) {
+  const out = new Float64Array(Math.floor(samples.length / inputPerOutput));
+  for (let i = 0; i < out.length; i++) {
+    const pos = i * inputPerOutput;
+    const idx = Math.floor(pos);
+    out[i] = (samples[idx] ?? 0) + ((samples[idx + 1] ?? 0) - (samples[idx] ?? 0)) * (pos - idx);
+  }
+  return out;
+}
+
 test('packs and unpacks invitations cleanly, including IPv4, hostnames, custom port, and empty addresses', () => {
   const cases = [
     { code: 'K7QF2M9XBT', user: 'pat', port: 22, addresses: ['100.64.1.2'] },
@@ -137,23 +147,11 @@ test('survives offsets, quiet volume, clipping, noise, rumble, reverb, roll-off,
   assert.deepEqual(decodeAudio(burst), invitation, 'burst noise');
 
   for (const rate of [44_100, 16_000]) {
-    const out = new Float64Array(Math.floor((clean.length * rate) / sampleRate));
-    for (let i = 0; i < out.length; i++) {
-      const pos = (i * sampleRate) / rate;
-      const idx = Math.floor(pos);
-      out[i] = clean[idx] + ((clean[idx + 1] ?? 0) - clean[idx]) * (pos - idx);
-    }
-    assert.deepEqual(decodeAudio(out, rate), invitation, `sample rate ${rate}`);
+    assert.deepEqual(decodeAudio(resample(clean, sampleRate / rate), rate), invitation, `sample rate ${rate}`);
   }
 
   for (const drift of [1.0003, 0.9997]) {
-    const out = new Float64Array(Math.floor(clean.length * drift));
-    for (let i = 0; i < out.length; i++) {
-      const pos = i / drift;
-      const idx = Math.floor(pos);
-      out[i] = (clean[idx] ?? 0) + ((clean[idx + 1] ?? 0) - (clean[idx] ?? 0)) * (pos - idx);
-    }
-    assert.deepEqual(decodeAudio(out), invitation, `clock drift ${drift}`);
+    assert.deepEqual(decodeAudio(resample(clean, 1 / drift)), invitation, `clock drift ${drift}`);
   }
 });
 
@@ -181,13 +179,7 @@ test('survives combined real-room distortion and recovers after noise or false p
       + 0.02 * gaussianNoise(rng);
   }
   const rate = 44_100;
-  const ratio = (sampleRate / rate) * 1.00025;
-  const recorded = new Float64Array(Math.floor(wet.length / ratio));
-  for (let i = 0; i < recorded.length; i++) {
-    const pos = i * ratio;
-    const idx = Math.floor(pos);
-    recorded[i] = (wet[idx] ?? 0) + ((wet[idx + 1] ?? 0) - (wet[idx] ?? 0)) * (pos - idx);
-  }
+  const recorded = resample(wet, (sampleRate / rate) * 1.00025);
   assert.deepEqual(decodeAudio(recorded, rate, 512), invitation);
 
   const fakeWav = wavToFloats(synthesizeSound(new Uint8Array(6).fill(0xff)));

@@ -39,9 +39,9 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun FormScreen(
     title: String,
-    action: String,
-    canGoOn: Boolean,
-    onAction: () -> Unit,
+    action: String? = null,
+    canGoOn: Boolean = false,
+    onAction: () -> Unit = {},
     onBack: () -> Unit,
     isBusy: Boolean = false,
     /** A later step of a form has a back arrow in place of Cancel. */
@@ -67,7 +67,7 @@ fun FormScreen(
                 actions = {
                     if (isBusy) {
                         CircularProgressIndicator(Modifier.padding(horizontal = 24.dp).size(24.dp), strokeWidth = 3.dp)
-                    } else {
+                    } else if (action != null) {
                         Button(onClick = onAction, enabled = canGoOn, modifier = Modifier.padding(end = 12.dp)) {
                             Text(action)
                         }

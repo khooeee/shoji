@@ -44,10 +44,8 @@ class MachineSearch(
                         Result.success(Pairing.begin(servers[rank]))
                     } catch (e: CancellationException) {
                         throw e
-                    } catch (e: PairingProblem) {
-                        Result.failure(e)
                     } catch (e: Exception) {
-                        Result.failure(PairingProblem("Couldn't pair: ${e.message ?: e.javaClass.simpleName}"))
+                        Result.failure(PairingProblem.from(e))
                     }
                     events.trySend(Event.Answer(rank, result))
                 }
@@ -71,7 +69,7 @@ class MachineSearch(
                             } else {
                                 val problem = event.result.exceptionOrNull() as? PairingProblem
                                     ?: PairingProblem("Couldn't pair.")
-                                if (!problem.isUnreachable) {
+                                if (!problem.isUnreachable && problems.values.all { it.isUnreachable }) {
                                     jobs += launch {
                                         delay(5_000)
                                         events.trySend(Event.WaitedEnough)

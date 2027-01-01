@@ -29,20 +29,15 @@ class HostRepository(context: Context) {
     /** Without a [password], the saved one stays, unless the host now signs in with the key. */
     suspend fun upsert(profile: HostProfile, password: String?) {
         withContext(Dispatchers.IO) {
-            if (password != null) {
+            if (profile.signIn == SignIn.Key) {
+                vault.delete(profile.id)
+            } else if (password != null) {
                 vault.set(profile.id, password)
             }
-            appContext.hostDataStore.edit { prefs ->
-                val current = decode(prefs[hostsKey].orEmpty()).toMutableList()
+            editHosts { current ->
                 val index = current.indexOfFirst { it.id == profile.id }
-                if (index >= 0) {
-                    current[index] = profile
-                } else {
-                    current.add(0, profile)
-                }
-                prefs[hostsKey] = encode(current)
+                if (index >= 0) current[index] = profile else current.add(0, profile)
             }
-            forgetUnusedPasswords()
         }
     }
 
@@ -56,10 +51,7 @@ class HostRepository(context: Context) {
     suspend fun delete(id: String) {
         withContext(Dispatchers.IO) {
             vault.delete(id)
-            appContext.hostDataStore.edit { prefs ->
-                val current = decode(prefs[hostsKey].orEmpty()).filterNot { it.id == id }
-                prefs[hostsKey] = encode(current)
-            }
+            editHosts { current -> current.removeAll { it.id == id } }
         }
     }
 
@@ -72,12 +64,19 @@ class HostRepository(context: Context) {
     /** Gives the host at [from] the place of the one at [to]. */
     suspend fun move(from: Int, to: Int) {
         withContext(Dispatchers.IO) {
-            appContext.hostDataStore.edit { prefs ->
-                val current = decode(prefs[hostsKey].orEmpty()).toMutableList()
-                if (from !in current.indices || to !in current.indices) return@edit
-                current.add(to, current.removeAt(from))
-                prefs[hostsKey] = encode(current)
+            editHosts { current ->
+                if (from in current.indices && to in current.indices) {
+                    current.add(to, current.removeAt(from))
+                }
             }
+        }
+    }
+
+    private suspend fun editHosts(transform: (MutableList<HostProfile>) -> Unit) {
+        appContext.hostDataStore.edit { prefs ->
+            val current = decode(prefs[hostsKey].orEmpty()).toMutableList()
+            transform(current)
+            prefs[hostsKey] = encode(current)
         }
     }
 

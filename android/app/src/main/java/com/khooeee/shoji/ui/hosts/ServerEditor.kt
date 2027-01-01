@@ -84,26 +84,21 @@ fun ServerEditor(
             FormDivider()
             FormField("Username", username, { username = it }, "Required", ::save)
         }
-        when (signIn) {
-            SignIn.Password -> FormGroup(
-                footer = "The password is kept encrypted on this device. " +
-                    if (hasPassword) "Leave it empty to keep the saved one." else "Without one, Shoji asks each time.",
-            ) {
-                SignInChoice(selected = signIn, onSelect = { signIn = it })
-                FormDivider()
-                FormField(
+        val signInFooter = when (signIn) {
+            SignIn.Password -> "The password is kept encrypted on this device. " +
+                if (hasPassword) "Leave it empty to keep the saved one." else "Without one, Shoji asks each time."
+            SignIn.Key -> "Add the public key as a new line in ~/.ssh/authorized_keys on the server. " +
+                "The private key is made on this device and can't leave it."
+        }
+        FormGroup(footer = signInFooter) {
+            SignInChoice(selected = signIn, onSelect = { signIn = it })
+            FormDivider()
+            when (signIn) {
+                SignIn.Password -> FormField(
                     "Password", password, { password = it }, if (hasPassword) "Saved" else "Optional", ::save,
                     KeyboardType.Password,
                 )
-            }
-
-            SignIn.Key -> FormGroup(
-                footer = "Add the public key as a new line in ~/.ssh/authorized_keys on the server. " +
-                    "The private key is made on this device and can't leave it.",
-            ) {
-                SignInChoice(selected = signIn, onSelect = { signIn = it })
-                FormDivider()
-                CopyPublicKey()
+                SignIn.Key -> CopyPublicKey()
             }
         }
         FormGroup(
