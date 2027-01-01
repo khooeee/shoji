@@ -60,10 +60,8 @@ fun PairingStep(
                 submit()
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: PairingProblem) {
-                problem = e.message
             } catch (e: Exception) {
-                problem = "Couldn't pair: ${e.message ?: e.javaClass.simpleName}"
+                problem = PairingProblem.from(e).message
             } finally {
                 isSubmitting = false
             }

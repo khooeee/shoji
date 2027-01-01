@@ -26,11 +26,12 @@ class SoundDecoder(private val inputSampleRate: Int = TARGET_SAMPLE_RATE) {
     private var sampleBase = 0
     private var nextHopSample = 0
 
+    private class Peak(val start: Int, val score: Double)
+
     private val syncA = ArrayList<Double>(SYNC_HISTORY + 16)
     private val syncB = ArrayList<Double>(SYNC_HISTORY + 16)
 
-    private val peakStarts = ArrayList<Int>(32)
-    private val peakScores = ArrayList<Double>(32)
+    private val peaks = ArrayList<Peak>(32)
     private var bestScore = 0.0
     private var peakHopsRemaining = 0
     private var ignorePeaksUntil = -1
@@ -39,7 +40,7 @@ class SoundDecoder(private val inputSampleRate: Int = TARGET_SAMPLE_RATE) {
     private var expectedPayloadLength = -1
 
     /** Feeds mono PCM samples in -1..1 and returns a decoded invitation as soon as one arrives. */
-    fun feed(chunk: FloatArray, count: Int = chunk.size): PairingInvitation? {
+    fun feed(chunk: FloatArray, count: Int): PairingInvitation? {
         if (count <= 0) return null
         updateLevel(chunk, count)
         appendResampled(chunk, count)
@@ -69,11 +70,14 @@ class SoundDecoder(private val inputSampleRate: Int = TARGET_SAMPLE_RATE) {
         expectedPayloadLength = -1
         syncA.clear()
         syncB.clear()
-        peakStarts.clear()
-        peakScores.clear()
-        bestScore = 0.0
+        clearPeaks()
         peakHopsRemaining = 0
         nextHopSample = max(sampleBase, failedAt - 5 * SYMBOL_SAMPLES)
+    }
+
+    private fun clearPeaks() {
+        peaks.clear()
+        bestScore = 0.0
     }
 
     private fun updateLevel(chunk: FloatArray, count: Int) {
@@ -147,36 +151,32 @@ class SoundDecoder(private val inputSampleRate: Int = TARGET_SAMPLE_RATE) {
 
             if (strong >= 5 && score > 0.9 && globalStart > ignorePeaksUntil) {
                 if (peakHopsRemaining == 0) {
-                    peakStarts.clear()
-                    peakScores.clear()
+                    clearPeaks()
                     bestScore = score
                     peakHopsRemaining = HOPS_PER_SYMBOL
                 } else if (score > bestScore) {
                     bestScore = score
                     peakHopsRemaining = HOPS_PER_SYMBOL
                 }
-                peakStarts.add(globalStart)
-                peakScores.add(score)
+                peaks.add(Peak(globalStart, score))
             }
         }
 
         if (peakHopsRemaining > 0) {
             peakHopsRemaining--
-            if (peakHopsRemaining == 0 && peakStarts.isNotEmpty()) {
+            if (peakHopsRemaining == 0 && peaks.isNotEmpty()) {
                 val cutoff = bestScore * 0.92
                 var firstStart = -1
                 var lastStart = -1
-                for (i in peakStarts.indices) {
-                    if (peakScores[i] >= cutoff) {
-                        if (firstStart < 0) firstStart = peakStarts[i]
-                        lastStart = peakStarts[i]
+                for (peak in peaks) {
+                    if (peak.score >= cutoff) {
+                        if (firstStart < 0) firstStart = peak.start
+                        lastStart = peak.start
                     }
                 }
                 activePreambleEndStart = ((firstStart + lastStart) / 2.0).roundToInt()
                 expectedPayloadLength = -1
-                peakStarts.clear()
-                peakScores.clear()
-                bestScore = 0.0
+                clearPeaks()
             }
         }
     }
@@ -188,33 +188,28 @@ class SoundDecoder(private val inputSampleRate: Int = TARGET_SAMPLE_RATE) {
     }
 
     private fun tryDecodeActive(): DecodeOutcome {
-        val haveUntil = sampleBase + sampleCount
-
         if (expectedPayloadLength < 0) {
-            if (haveUntil < activePreambleEndStart + SoundFrame.HEADER_BYTES * SYMBOL_SAMPLES + FFT_SIZE) {
-                return DecodeOutcome.Waiting
-            }
-            val headerRaw = ByteArray(SoundFrame.HEADER_BYTES) { i ->
-                decodeSymbolAt(activePreambleEndStart + (i + 1) * SYMBOL_SAMPLES, i)
-            }
+            val headerRaw = decodeBytes(byteOffset = 0, count = SoundFrame.HEADER_BYTES) ?: return DecodeOutcome.Waiting
             expectedPayloadLength = SoundFrame.decodeHeader(headerRaw) ?: return DecodeOutcome.Failed
         }
 
         val payloadLength = expectedPayloadLength
-        val bodyLen = SoundFrame.bodyLength(payloadLength)
-        if (haveUntil < activePreambleEndStart + (SoundFrame.HEADER_BYTES + bodyLen) * SYMBOL_SAMPLES + FFT_SIZE) {
-            return DecodeOutcome.Waiting
-        }
+        val bodyRaw = decodeBytes(
+            byteOffset = SoundFrame.HEADER_BYTES,
+            count = SoundFrame.bodyLength(payloadLength),
+        ) ?: return DecodeOutcome.Waiting
 
-        val bodyRaw = ByteArray(bodyLen) { i ->
-            decodeSymbolAt(
-                activePreambleEndStart + (SoundFrame.HEADER_BYTES + 1 + i) * SYMBOL_SAMPLES,
-                SoundFrame.HEADER_BYTES + i,
-            )
-        }
         val payload = SoundFrame.decodeBody(bodyRaw, payloadLength) ?: return DecodeOutcome.Failed
         val invitation = PairingInvitation.fromSoundBytes(payload) ?: return DecodeOutcome.Failed
         return DecodeOutcome.Decoded(invitation)
+    }
+
+    private fun decodeBytes(byteOffset: Int, count: Int): ByteArray? {
+        val haveUntil = sampleBase + sampleCount
+        if (haveUntil < activePreambleEndStart + (byteOffset + count) * SYMBOL_SAMPLES + FFT_SIZE) return null
+        return ByteArray(count) { i ->
+            decodeSymbolAt(activePreambleEndStart + (byteOffset + i + 1) * SYMBOL_SAMPLES, byteOffset + i)
+        }
     }
 
     private fun decodeSymbolAt(globalWindowStart: Int, byteIndex: Int): Byte {

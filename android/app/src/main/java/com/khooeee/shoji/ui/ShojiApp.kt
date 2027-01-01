@@ -27,14 +27,7 @@ fun ShojiApp() {
     val sessionManager = app.sessionManager
     val trustQuestion by app.serverTrust.question.collectAsStateWithLifecycle()
 
-    val hostListViewModel: HostListViewModel = viewModel(
-        factory = object : androidx.lifecycle.ViewModelProvider.Factory {
-            @Suppress("UNCHECKED_CAST")
-            override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
-                return HostListViewModel(app) as T
-            }
-        },
-    )
+    val hostListViewModel: HostListViewModel = viewModel()
 
     fun goToSessions() {
         navController.navigate(Routes.Sessions) {

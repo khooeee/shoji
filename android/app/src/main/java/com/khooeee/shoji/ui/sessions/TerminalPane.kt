@@ -2,7 +2,6 @@ package com.khooeee.shoji.ui.sessions
 
 import android.content.Context
 import android.graphics.Typeface
-import android.view.KeyEvent
 import android.view.ViewGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -16,7 +15,6 @@ import com.khooeee.shoji.terminal.ExtraKeysState
 import com.khooeee.shoji.ui.theme.LocalTerminalTheme
 import com.termux.terminal.TerminalSession
 import com.termux.view.TerminalView
-import com.termux.view.TerminalViewClient
 
 /**
  * Shows [terminal] and types into it. Give each terminal its own pane.
@@ -40,31 +38,24 @@ fun TerminalPane(
     AndroidView(
         modifier = modifier,
         factory = { context ->
-            val view = terminalView(context)
-            val base = AppTerminalClients(
+            val preferences = TerminalPreferences(context)
+            val view = terminalView(context, preferences.fontSizeSp)
+            val clients = AppTerminalClients(
                 context = context,
                 terminalView = view,
+                preferences = preferences,
+                extraKeys = extraKeys,
+                onKey = { keyCode, isCtrl, isShift -> handleKey(keyCode, isCtrl, isShift) },
+                onEmulatorReady = {
+                    applyTerminalScheme(terminal, theme)
+                    if (mayFocus) view.requestFocus()
+                },
                 onFinished = sessionManager::onTerminalFinished,
                 onTitle = { sessionManager.onTitleChanged(terminal) },
                 onTerminalChanged = { sessionManager.onTerminalActivity(terminal) },
-                extraKeys = extraKeys,
             )
-            view.setTerminalViewClient(object : TerminalViewClient by base {
-                override fun onEmulatorSet() {
-                    applyTerminalScheme(terminal, theme)
-                    base.onEmulatorSet()
-                    if (mayFocus) view.requestFocus()
-                }
-
-                override fun onKeyDown(keyCode: Int, e: KeyEvent, session: TerminalSession): Boolean {
-                    val isCtrl = e.isCtrlPressed || base.readControlKey()
-                    val isShift = e.isShiftPressed || base.readShiftKey()
-                    if (!handleKey(keyCode, isCtrl, isShift)) return base.onKeyDown(keyCode, e, session)
-                    extraKeys.consumeOneShot()
-                    return true
-                }
-            })
-            terminal.updateTerminalSessionClient(base)
+            view.setTerminalViewClient(clients)
+            terminal.updateTerminalSessionClient(clients)
             view.attachSession(terminal)
             view
         },
@@ -76,9 +67,9 @@ fun TerminalPane(
     )
 }
 
-private fun terminalView(context: Context) = TerminalView(context, null).apply {
+private fun terminalView(context: Context, fontSizeSp: Int) = TerminalView(context, null).apply {
     layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-    setTextSize(TerminalPreferences(context).fontSizeSp)
+    setTextSize(fontSizeSp)
     setTypeface(Typeface.MONOSPACE)
     isFocusable = true
     isFocusableInTouchMode = true

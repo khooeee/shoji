@@ -53,24 +53,19 @@ fun PairingFlow(
     var isPairingHeard by remember { mutableStateOf(false) }
     var heardProblem by remember { mutableStateOf<String?>(null) }
 
+    fun openListening() {
+        heardProblem = null
+        screen = PairingScreen.Listening
+    }
+
     val requestMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
-            heardProblem = null
-            screen = PairingScreen.Listening
-        } else {
-            heardProblem = "Shoji isn't allowed to use the microphone. Turn it on in Settings, or type the server."
-        }
+        if (granted) openListening() else heardProblem = PairingProblem.MIC_DENIED
     }
 
     fun startListening() {
         val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
-        if (granted) {
-            heardProblem = null
-            screen = PairingScreen.Listening
-        } else {
-            requestMic.launch(Manifest.permission.RECORD_AUDIO)
-        }
+        if (granted) openListening() else requestMic.launch(Manifest.permission.RECORD_AUDIO)
     }
 
     LaunchedEffect(heardInvitation) {
@@ -85,10 +80,8 @@ fun PairingFlow(
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (e: PairingProblem) {
-            heardProblem = e.message
         } catch (e: Exception) {
-            heardProblem = "Couldn't pair: ${e.message ?: e.javaClass.simpleName}"
+            heardProblem = PairingProblem.from(e).message
         } finally {
             isPairingHeard = false
             heardInvitation = null

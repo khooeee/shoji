@@ -1,13 +1,11 @@
 package com.khooeee.shoji.pairing
 
+import com.khooeee.shoji.ssh.ConnectionProblem
 import com.khooeee.shoji.ssh.Login
 import com.khooeee.shoji.ssh.RemoteCommand
 import com.khooeee.shoji.ssh.ServerIdentity
 import com.khooeee.shoji.ssh.ServerKeyCheck
-import com.khooeee.shoji.ssh.describeConnectionProblem
 import java.io.IOException
-import java.net.SocketTimeoutException
-import java.net.UnknownHostException
 import java.security.KeyPair
 import net.schmizz.sshj.transport.TransportException
 import net.schmizz.sshj.userauth.UserAuthException
@@ -33,14 +31,15 @@ class PairingRequest(private val server: TypedServer, key: KeyPair) {
         val output = try {
             command.output(request, ServerKeyCheck(address, identity))
         } catch (e: IOException) {
-            throw if (e is UserAuthException && !e.isCausedByConnection()) PairingProblem(rejected) else describe(e)
+            val isTransportError = ConnectionProblem.causes(e).drop(1).any { it is TransportException }
+            throw if (e is UserAuthException && !isTransportError) PairingProblem(rejected) else describe(e)
         }
         // The user's shell may print a greeting first.
         return output.lines().lastOrNull { it.isNotBlank() }.orEmpty().trim().split(' ')
     }
 
     private fun describe(error: IOException): PairingProblem {
-        val causes = generateSequence<Throwable>(error) { it.cause }.take(10).toList()
+        val causes = ConnectionProblem.causes(error)
         val wasClosed = causes.any { cause -> listOf("closed", "EOF", "reset").any { it in cause.message.orEmpty() } }
         if (wasClosed) {
             return PairingProblem(
@@ -48,15 +47,7 @@ class PairingRequest(private val server: TypedServer, key: KeyPair) {
                     "for a while. Wait a minute, then try again.",
             )
         }
-        val isUnreachable = causes.any {
-            it is UnknownHostException ||
-                it is SocketTimeoutException ||
-                it.message.orEmpty().contains("refused", ignoreCase = true)
-        }
-        val message = describeConnectionProblem(error, server.host, server.port, Login.DeviceKey, emptyList())
-        return PairingProblem(message, isUnreachable = isUnreachable)
+        val message = ConnectionProblem.describe(error, server.host, server.port, Login.DeviceKey, emptyList())
+        return PairingProblem(message, isUnreachable = ConnectionProblem.isUnreachable(causes))
     }
-
-    private fun Throwable.isCausedByConnection(): Boolean =
-        generateSequence(cause) { it.cause }.take(10).any { it is TransportException }
 }

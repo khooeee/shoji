@@ -31,7 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.khooeee.shoji.session.OpenSession
 import com.khooeee.shoji.ui.components.PaperMenu
-import com.khooeee.shoji.ui.components.sessionStatus
+import com.khooeee.shoji.ui.components.SessionStatus
 
 /** The way back and the session on screen. Tapping the session's name opens a [menu]. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -77,7 +77,7 @@ private fun SessionTitle(session: OpenSession, menu: @Composable ColumnScope.(cl
                 Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(20.dp))
             }
             Text(
-                sessionStatus(session).text,
+                SessionStatus.of(session).text,
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

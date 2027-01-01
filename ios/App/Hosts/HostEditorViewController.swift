@@ -1,3 +1,4 @@
+import SecureShell
 import UIKit
 
 /// A form to add or change a server.
@@ -8,7 +9,7 @@ final class HostEditorViewController: UITableViewController {
 
     private lazy var name = row("Name", "Optional", host.name)
     private lazy var address = row("Address", "example.com", host.address)
-    private lazy var port = row("Port", "22", host.port == 22 ? "" : String(host.port))
+    private lazy var port = row("Port", "\(ServerAddress.defaultPort)", host.port == ServerAddress.defaultPort ? "" : String(host.port))
     private lazy var username = row("Username", "Required", host.username)
     private lazy var password = row("Password", hasPassword ? "Saved" : "Required")
     private lazy var signIn = SignInPickerCell(method: host.signIn) { [weak self] in
@@ -110,11 +111,7 @@ final class HostEditorViewController: UITableViewController {
     }
 
     private func showCopyKey(title: String) {
-        var content = UIListContentConfiguration.cell()
-        content.text = title
-        content.textProperties.color = .tintColor
-        content.image = UIImage(systemName: "key")
-        copyKey.contentConfiguration = content
+        copyKey.contentConfiguration = UIListContentConfiguration.action(title: title, symbol: "key")
     }
 
     private func copyPublicKey() {
@@ -135,11 +132,12 @@ final class HostEditorViewController: UITableViewController {
         host.address = text(address)
         host.username = text(username)
         host.signIn = signIn.method
-        host.startCommand = text(startCommand).isEmpty ? nil : text(startCommand)
-        host.port = text(port).isEmpty ? 22 : Int(text(port)) ?? 0
+        let command = text(startCommand)
+        host.startCommand = command.isEmpty ? nil : command
+        host.port = text(port).isEmpty ? ServerAddress.defaultPort : Int(text(port)) ?? 0
         let hasLogin = host.signIn == .key || hasPassword || password.field.text?.isEmpty == false
         let isComplete = !host.address.isEmpty && !host.username.isEmpty && hasLogin
-        return isComplete && (1...65535).contains(host.port) ? host : nil
+        return isComplete && ServerAddress.validPorts.contains(host.port) ? host : nil
     }
 
     private func text(_ row: TextFieldCell) -> String {

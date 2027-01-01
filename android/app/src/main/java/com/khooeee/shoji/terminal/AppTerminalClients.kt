@@ -15,19 +15,16 @@ import com.termux.view.TerminalViewClient
 class AppTerminalClients(
     private val context: Context,
     private val terminalView: TerminalView,
+    private val preferences: TerminalPreferences,
+    private val extraKeys: ExtraKeysState,
+    private val onKey: (keyCode: Int, isCtrl: Boolean, isShift: Boolean) -> Boolean,
+    private val onEmulatorReady: () -> Unit,
     private val onFinished: (TerminalSession) -> Unit,
-    private val onTerminalChanged: () -> Unit = {},
-    private val onTitle: () -> Unit = {},
-    private val extraKeys: ExtraKeysState = ExtraKeysState(),
-    private val preferences: TerminalPreferences = TerminalPreferences(context),
+    private val onTerminalChanged: () -> Unit,
+    private val onTitle: () -> Unit,
 ) : TerminalViewClient, TerminalSessionClient {
 
     private var fontSizeSp: Int = preferences.fontSizeSp
-
-    fun applySavedFontSize() {
-        fontSizeSp = preferences.fontSizeSp
-        terminalView.setTextSize(fontSizeSp)
-    }
 
     override fun onScale(scale: Float): Float {
         // TerminalView accumulates gesture scale into `scale` and expects us to
@@ -56,13 +53,17 @@ class AppTerminalClients(
     override fun onKeyDown(keyCode: Int, e: KeyEvent, session: TerminalSession): Boolean {
         val ctrl = e.isCtrlPressed || readControlKey()
         val shift = e.isShiftPressed || readShiftKey()
-        // Ctrl+Shift+V pastes; bare Ctrl+V stays ^V for remote programs.
-        if (ctrl && shift && keyCode == KeyEvent.KEYCODE_V) {
-            onPasteTextFromClipboard(session)
-            extraKeys.consumeOneShot()
-            return true
+        val handled = when {
+            onKey(keyCode, ctrl, shift) -> true
+            // Ctrl+Shift+V pastes; bare Ctrl+V stays ^V for remote programs.
+            ctrl && shift && keyCode == KeyEvent.KEYCODE_V -> {
+                onPasteTextFromClipboard(session)
+                true
+            }
+            else -> false
         }
-        return false
+        if (handled) extraKeys.consumeOneShot()
+        return handled
     }
 
     override fun onKeyUp(keyCode: Int, e: KeyEvent): Boolean = false
@@ -81,7 +82,8 @@ class AppTerminalClients(
         }
         return false
     }
-    override fun onEmulatorSet() = Unit
+
+    override fun onEmulatorSet() = onEmulatorReady()
 
     override fun onTextChanged(changedSession: TerminalSession) {
         // Background sessions keep this client after the view is destroyed; still report activity.
@@ -98,15 +100,16 @@ class AppTerminalClients(
     }
 
     override fun onCopyTextToClipboard(session: TerminalSession, text: String) {
-        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("terminal", text))
+        clipboard().setPrimaryClip(ClipData.newPlainText("terminal", text))
     }
 
     override fun onPasteTextFromClipboard(session: TerminalSession?) {
-        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        val text = clipboard.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString() ?: return
+        val text = clipboard().primaryClip?.getItemAt(0)?.coerceToText(context)?.toString() ?: return
         session?.emulator?.paste(text)
     }
+
+    private fun clipboard(): ClipboardManager =
+        context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
 
     override fun onBell(session: TerminalSession) = Unit
 

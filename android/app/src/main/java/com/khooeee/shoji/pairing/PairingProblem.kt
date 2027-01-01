@@ -5,4 +5,12 @@ class PairingProblem(
     override val message: String,
     /** Whether nothing answered, so another address may still lead to the machine. */
     val isUnreachable: Boolean = false,
-) : Exception(message)
+) : Exception(message) {
+    companion object {
+        const val MIC_DENIED =
+            "Shoji isn't allowed to use the microphone. Turn it on in Settings, or type the server."
+
+        fun from(error: Exception, prefix: String = "Couldn't pair"): PairingProblem =
+            error as? PairingProblem ?: PairingProblem("$prefix: ${error.message ?: error.javaClass.simpleName}")
+    }
+}

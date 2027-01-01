@@ -21,21 +21,10 @@ public struct ShellConnection: Sendable {
         input: AsyncStream<ShellInput>,
         onEvent: @Sendable (ShellEvent) async -> Void
     ) async throws {
-        let monitor = ConnectionMonitor()
-        defer { monitor.close() }
-        do {
-            try await withTaskCancellationHandler {
-                let shell = try await connection.open(.shell(size), monitor: monitor)
-                await onEvent(.opened)
-                try await exchange(with: shell, input: input, onEvent: onEvent)
-            } onCancel: {
-                monitor.close()
-            }
-        } catch {
-            try Task.checkCancellation()
-            throw monitor.problem ?? ShellProblem(error)
+        try await connection.run(.shell(size)) { shell, _ in
+            await onEvent(.opened)
+            try await exchange(with: shell, input: input, onEvent: onEvent)
         }
-        try Task.checkCancellation()
     }
 
     private func exchange(

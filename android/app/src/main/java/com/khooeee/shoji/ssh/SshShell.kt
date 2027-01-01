@@ -78,7 +78,7 @@ class SshShell(
                 ensureActive()
                 val broken = client
                 val allowedLogins = broken?.userAuth?.allowedMethods.orEmpty()
-                val why = describeConnectionProblem(e, target.host, target.port, target.login, allowedLogins)
+                val why = ConnectionProblem.describe(e, target.host, target.port, target.login, allowedLogins)
                 val wasOpen = state.value == ShellState.Connected
                 _state.value = ShellState.Failed(if (wasOpen) "Connection lost: $why" else why)
                 broken?.disconnectQuietly()
@@ -137,10 +137,7 @@ class SshShell(
         val address = ServerIdentity.address(target.host, target.port)
         while (true) {
             val check = ServerKeyCheck(address, trust.savedIdentity(address))
-            val attempt = SSHClient().apply {
-                connectTimeout = CONNECT_TIMEOUT_MS
-                addHostKeyVerifier(check)
-            }
+            val attempt = createSshClient(check)
             client = attempt
             try {
                 attempt.connect(target.host, target.port)
@@ -189,7 +186,6 @@ class SshShell(
     }
 
     companion object {
-        private const val CONNECT_TIMEOUT_MS = 15_000
         private const val KEEP_ALIVE_SECONDS = 30
     }
 }

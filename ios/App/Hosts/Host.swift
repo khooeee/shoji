@@ -14,7 +14,7 @@ nonisolated struct Host: Codable, Hashable, Identifiable {
     var id = UUID()
     var name = ""
     var address = ""
-    var port = 22
+    var port = ServerAddress.defaultPort
     var username = ""
     var signIn = SignIn.password
     /// Typed into the shell each time it opens. Optional so that hosts saved without it still load.
@@ -23,7 +23,7 @@ nonisolated struct Host: Codable, Hashable, Identifiable {
     var title: String { name.isEmpty ? address : name }
 
     var subtitle: String {
-        port == 22 ? "\(username)@\(address)" : "\(username)@\(address):\(port)"
+        port == ServerAddress.defaultPort ? "\(username)@\(address)" : "\(username)@\(address):\(port)"
     }
 
     var server: ServerAddress { ServerAddress(host: address, port: port) }

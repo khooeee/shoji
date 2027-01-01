@@ -141,14 +141,9 @@ export class ReferenceSoundDecoder {
   }
 
   #tryDecodeActive() {
-    const haveUntil = this.sampleBase + this.samples.length;
-
     if (this.expectedPayloadLength < 0) {
-      if (haveUntil < this.activePreambleEndStart + 6 * symbolSamples + fftSize) return 'waiting';
-      const headerRaw = new Uint8Array(6);
-      for (let i = 0; i < 6; i++) {
-        headerRaw[i] = this.#decodeSymbolAt(this.activePreambleEndStart + (i + 1) * symbolSamples, i);
-      }
+      const headerRaw = this.#decodeBytes(0, 6);
+      if (!headerRaw) return 'waiting';
       const headerDecoded = rsDecode(headerRaw, 4);
       if (!headerDecoded) return 'failed';
       const length = headerDecoded[0];
@@ -158,13 +153,9 @@ export class ReferenceSoundDecoder {
 
     const payloadLength = this.expectedPayloadLength;
     const pLen = parityLength(payloadLength);
-    const bodyLen = payloadLength + 2 + pLen;
-    if (haveUntil < this.activePreambleEndStart + (6 + bodyLen) * symbolSamples + fftSize) return 'waiting';
+    const bodyRaw = this.#decodeBytes(6, payloadLength + 2 + pLen);
+    if (!bodyRaw) return 'waiting';
 
-    const bodyRaw = new Uint8Array(bodyLen);
-    for (let i = 0; i < bodyLen; i++) {
-      bodyRaw[i] = this.#decodeSymbolAt(this.activePreambleEndStart + (7 + i) * symbolSamples, 6 + i);
-    }
     const bodyDecoded = rsDecode(bodyRaw, pLen);
     if (!bodyDecoded) return 'failed';
 
@@ -176,6 +167,16 @@ export class ReferenceSoundDecoder {
     if (!invitation) return 'failed';
     this.decodedInvitation = invitation;
     return 'decoded';
+  }
+
+  #decodeBytes(byteOffset, count) {
+    const haveUntil = this.sampleBase + this.samples.length;
+    if (haveUntil < this.activePreambleEndStart + (byteOffset + count) * symbolSamples + fftSize) return null;
+    const out = new Uint8Array(count);
+    for (let i = 0; i < count; i++) {
+      out[i] = this.#decodeSymbolAt(this.activePreambleEndStart + (byteOffset + i + 1) * symbolSamples, byteOffset + i);
+    }
+    return out;
   }
 
   #decodeSymbolAt(globalWindowStart, byteIndex) {

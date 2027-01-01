@@ -3,8 +3,6 @@ package com.khooeee.shoji.ssh
 import java.security.MessageDigest
 import java.security.PublicKey
 import java.util.Base64
-import net.schmizz.sshj.common.Buffer
-import net.schmizz.sshj.common.KeyType
 
 /** The public key a server at [address] proves it holds, in a form that can be saved and compared. */
 data class ServerIdentity(
@@ -12,6 +10,9 @@ data class ServerIdentity(
     val algorithm: String,
     val publicKey: String,
 ) {
+    /** The kind of key, then the key in base64, as in `~/.ssh/known_hosts`. */
+    val openSshKey: String get() = "$algorithm $publicKey"
+
     /** Written the way `ssh-keygen -l` prints it, so the two can be compared by eye. */
     val fingerprint: String
         get() {
@@ -22,11 +23,9 @@ data class ServerIdentity(
     companion object {
         fun address(host: String, port: Int): String = "${host.trim().lowercase()}:$port"
 
-        fun of(address: String, key: PublicKey): ServerIdentity = ServerIdentity(
-            address = address,
-            algorithm = KeyType.fromKey(key).toString(),
-            publicKey = Base64.getEncoder()
-                .encodeToString(Buffer.PlainBuffer().putPublicKey(key).compactData),
-        )
+        fun of(address: String, key: PublicKey): ServerIdentity {
+            val (algorithm, publicKey) = openSshPublicKey(key).split(' ')
+            return ServerIdentity(address, algorithm, publicKey)
+        }
     }
 }

@@ -1,5 +1,4 @@
 import AVFoundation
-import Foundation
 
 /// Captures microphone audio and decodes pairing invitations on a background task.
 final class SoundListener {
@@ -24,8 +23,8 @@ final class SoundListener {
         let format = input.outputFormat(forBus: 0)
         let sampleRate = Int(format.sampleRate.rounded())
         guard sampleRate >= 16_000, format.channelCount > 0 else {
-            try? session.setActive(false, options: .notifyOthersOnDeactivation)
-            throw PairingError(errorDescription: "Shoji couldn’t read audio from the microphone.")
+            deactivateSession()
+            throw PairingError("Shoji couldn’t read audio from the microphone.")
         }
 
         let (stream, continuation) = AsyncStream.makeStream(of: [Float].self)
@@ -37,7 +36,7 @@ final class SoundListener {
         } catch {
             input.removeTap(onBus: 0)
             continuation.finish()
-            try? session.setActive(false, options: .notifyOthersOnDeactivation)
+            deactivateSession()
             throw error
         }
 
@@ -52,11 +51,10 @@ final class SoundListener {
                 let now = ContinuousClock.Instant.now
                 if now - lastLevelAt >= .milliseconds(60) {
                     lastLevelAt = now
-                    let level = decoder.level
-                    await MainActor.run { onLevel(level) }
+                    await onLevel(decoder.level)
                 }
                 if let invitation {
-                    await MainActor.run { onHeard(invitation) }
+                    await onHeard(invitation)
                     return
                 }
             }
@@ -73,6 +71,10 @@ final class SoundListener {
             engine.stop()
             self.engine = nil
         }
+        deactivateSession()
+    }
+
+    private func deactivateSession() {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 }

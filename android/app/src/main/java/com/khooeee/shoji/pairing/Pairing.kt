@@ -20,7 +20,7 @@ class Pairing private constructor(val server: TypedServer, val identity: ServerI
     /** Adds [deviceKey] to the machine, and checks that the machine knows the [code]. */
     suspend fun finish(code: PairingCode, deviceKey: PublicKey, device: String) {
         val key = withContext(Dispatchers.Default) { PairingKey.from(code, server.username) }
-        val keys = "${identity.algorithm} ${identity.publicKey} ${openSshPublicKey(deviceKey)}"
+        val keys = "${identity.openSshKey} ${openSshPublicKey(deviceKey)}"
         val reply = PairingRequest(server, key).ask(
             "pair 1 $keys $device",
             identity,

@@ -5,54 +5,42 @@ import com.termux.terminal.TerminalColors
 import com.termux.terminal.TerminalSession
 import java.util.Properties
 
+private class Palette(
+    val foreground: String,
+    val background: String,
+    val colors: List<String>,
+)
+
+private val lightPalette = Palette(
+    foreground = "#000000",
+    background = "#FFFFFF",
+    colors = listOf(
+        "#000000", "#444444", "#555555", "#666666", "#777777", "#888888", "#999999", "#BBBBBB",
+        "#333333", "#555555", "#666666", "#777777", "#888888", "#999999", "#AAAAAA", "#000000",
+    ),
+)
+
+private val darkPalette = Palette(
+    foreground = "#FFFFFF",
+    background = "#000000",
+    colors = listOf(
+        "#000000", "#888888", "#999999", "#AAAAAA", "#BBBBBB", "#CCCCCC", "#DDDDDD", "#EEEEEE",
+        "#666666", "#999999", "#AAAAAA", "#BBBBBB", "#CCCCCC", "#DDDDDD", "#EEEEEE", "#FFFFFF",
+    ),
+)
+
 /** Gives a terminal the greys that go with [theme]. */
 fun applyTerminalScheme(session: TerminalSession, theme: TerminalTheme) {
     val emulator = session.emulator ?: return
+    val palette = when (theme) {
+        TerminalTheme.Light -> lightPalette
+        TerminalTheme.Dark -> darkPalette
+    }
     val props = Properties().apply {
-        when (theme) {
-            TerminalTheme.Light -> {
-                setProperty("foreground", "#000000")
-                setProperty("background", "#FFFFFF")
-                setProperty("cursor", "#000000")
-                setProperty("color0", "#000000")
-                setProperty("color1", "#444444")
-                setProperty("color2", "#555555")
-                setProperty("color3", "#666666")
-                setProperty("color4", "#777777")
-                setProperty("color5", "#888888")
-                setProperty("color6", "#999999")
-                setProperty("color7", "#BBBBBB")
-                setProperty("color8", "#333333")
-                setProperty("color9", "#555555")
-                setProperty("color10", "#666666")
-                setProperty("color11", "#777777")
-                setProperty("color12", "#888888")
-                setProperty("color13", "#999999")
-                setProperty("color14", "#AAAAAA")
-                setProperty("color15", "#000000")
-            }
-            TerminalTheme.Dark -> {
-                setProperty("foreground", "#FFFFFF")
-                setProperty("background", "#000000")
-                setProperty("cursor", "#FFFFFF")
-                setProperty("color0", "#000000")
-                setProperty("color1", "#888888")
-                setProperty("color2", "#999999")
-                setProperty("color3", "#AAAAAA")
-                setProperty("color4", "#BBBBBB")
-                setProperty("color5", "#CCCCCC")
-                setProperty("color6", "#DDDDDD")
-                setProperty("color7", "#EEEEEE")
-                setProperty("color8", "#666666")
-                setProperty("color9", "#999999")
-                setProperty("color10", "#AAAAAA")
-                setProperty("color11", "#BBBBBB")
-                setProperty("color12", "#CCCCCC")
-                setProperty("color13", "#DDDDDD")
-                setProperty("color14", "#EEEEEE")
-                setProperty("color15", "#FFFFFF")
-            }
-        }
+        setProperty("foreground", palette.foreground)
+        setProperty("background", palette.background)
+        setProperty("cursor", palette.foreground)
+        palette.colors.forEachIndexed { index, hex -> setProperty("color$index", hex) }
     }
     TerminalColors.COLOR_SCHEME.updateWith(props)
     emulator.mColors.reset()

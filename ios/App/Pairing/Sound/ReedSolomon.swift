@@ -19,20 +19,34 @@ nonisolated enum ReedSolomon {
         let n = received.count
         guard n > parityLength, n <= 255 else { return nil }
 
-        let exp = tables.exp
         var data = received.map(Int.init)
-        var syndromes = Array(repeating: 0, count: parityLength)
-        var hasError = false
-        for i in 0..<parityLength {
+        let syndromes = computeSyndromes(data, parityLength: parityLength)
+        if syndromes.allSatisfy({ $0 == 0 }) { return Array(received.prefix(n - parityLength)) }
+
+        guard let locator = errorLocator(syndromes, parityLength: parityLength),
+            let indices = errorPositions(locator, count: n)
+        else { return nil }
+
+        let omega = errorEvaluator(syndromes, locator: locator, parityLength: parityLength)
+        guard repairErrors(&data, locator: locator, omega: omega, indices: indices),
+            computeSyndromes(data, parityLength: parityLength).allSatisfy({ $0 == 0 })
+        else { return nil }
+
+        return data.prefix(n - parityLength).map(UInt8.init)
+    }
+
+    private static func computeSyndromes(_ data: [Int], parityLength: Int) -> [Int] {
+        let exp = tables.exp
+        return (0..<parityLength).map { i in
             let root = exp[i]
             var s = 0
             for byte in data { s = mul(s, root) ^ byte }
-            syndromes[i] = s
-            if s != 0 { hasError = true }
+            return s
         }
-        if !hasError { return Array(received.prefix(n - parityLength)) }
+    }
 
-        // Berlekamp-Massey finds the error-locator polynomial c(z).
+    /// Berlekamp-Massey finds the error-locator polynomial `c(z)`, or `nil` if errors exceed capacity.
+    private static func errorLocator(_ syndromes: [Int], parityLength: Int) -> [Int]? {
         var c = [1]
         var b = [1]
         var l = 0
@@ -66,64 +80,69 @@ nonisolated enum ReedSolomon {
             }
         }
         guard l <= parityLength / 2 else { return nil }
+        if c.count < l + 1 { c.append(contentsOf: repeatElement(0, count: l + 1 - c.count)) }
+        return Array(c.prefix(l + 1))
+    }
 
-        // Chien search finds every damaged byte index.
-        var positions: [(index: Int, pos: Int)] = []
-        positions.reserveCapacity(l)
+    /// Chien search finds every damaged byte index, or `nil` on root mismatch.
+    private static func errorPositions(_ locator: [Int], count n: Int) -> [Int]? {
+        let exp = tables.exp
+        let errorCount = locator.count - 1
+        var indices: [Int] = []
+        indices.reserveCapacity(errorCount)
         for index in 0..<n {
             let pos = n - 1 - index
             let xInv = exp[(255 - pos) % 255]
             var sum = 0
             var power = 1
-            for coef in c {
+            for coef in locator {
                 sum ^= mul(coef, power)
                 power = mul(power, xInv)
             }
-            if sum == 0 { positions.append((index, pos)) }
+            if sum == 0 { indices.append(index) }
         }
-        guard positions.count == l else { return nil }
+        return indices.count == errorCount ? indices : nil
+    }
 
-        // Error evaluator omega(z) = (S(z) * c(z)) mod z^parityLength.
-        var omega = Array(repeating: 0, count: parityLength)
-        for i in 0..<parityLength {
+    /// Error evaluator `omega(z) = (S(z) * c(z)) mod z^parityLength`.
+    private static func errorEvaluator(_ syndromes: [Int], locator: [Int], parityLength: Int) -> [Int] {
+        (0..<parityLength).map { i in
             var sum = 0
-            for j in 0...min(c.count - 1, i) { sum ^= mul(c[j], syndromes[i - j]) }
-            omega[i] = sum
+            for j in 0...min(locator.count - 1, i) { sum ^= mul(locator[j], syndromes[i - j]) }
+            return sum
         }
+    }
 
-        // Forney error magnitudes for first consecutive root 2^0.
-        for (index, pos) in positions {
+    /// Forney error magnitudes for first consecutive root `2^0`.
+    private static func repairErrors(
+        _ data: inout [Int], locator: [Int], omega: [Int], indices: [Int]
+    ) -> Bool {
+        let exp = tables.exp
+        let n = data.count
+        for index in indices {
+            let pos = n - 1 - index
             let x = exp[pos % 255]
             let xInv = exp[(255 - pos) % 255]
             let xInv2 = mul(xInv, xInv)
 
             var num = 0
             var p = 1
-            for i in 0..<parityLength {
-                num ^= mul(omega[i], p)
+            for coef in omega {
+                num ^= mul(coef, p)
                 p = mul(p, xInv)
             }
 
             var den = 0
             var p2 = 1
-            for i in stride(from: 1, to: c.count, by: 2) {
-                den ^= mul(c[i], p2)
+            for i in stride(from: 1, to: locator.count, by: 2) {
+                den ^= mul(locator[i], p2)
                 p2 = mul(p2, xInv2)
             }
-            guard den != 0 else { return nil }
+            guard den != 0 else { return false }
 
             data[index] ^= mul(x, div(num, den))
         }
-
-        // Confirm every syndrome is zero after repair.
-        for i in 0..<parityLength {
-            let root = exp[i]
-            var s = 0
-            for byte in data { s = mul(s, root) ^ byte }
-            guard s == 0 else { return nil }
-        }
-
-        return data.prefix(n - parityLength).map(UInt8.init)
+        return true
     }
 
     private static func mul(_ a: Int, _ b: Int) -> Int {

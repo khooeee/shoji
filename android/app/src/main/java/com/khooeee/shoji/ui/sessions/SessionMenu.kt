@@ -18,7 +18,7 @@ import androidx.compose.runtime.setValue
 import com.khooeee.shoji.data.HostProfile
 import com.khooeee.shoji.session.OpenSession
 import com.khooeee.shoji.ui.components.MenuItem
-import com.khooeee.shoji.ui.components.sessionStatus
+import com.khooeee.shoji.ui.components.SessionStatus
 
 /**
  * What the menu under the session's name holds: the open sessions, and what to do with the [current]
@@ -45,7 +45,7 @@ fun SessionMenu(
     }
 
     sessions.forEach { session ->
-        val status = sessionStatus(session)
+        val status = SessionStatus.of(session)
         MenuItem(
             title = session.title,
             icon = status.icon,

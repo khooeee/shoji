@@ -32,8 +32,7 @@ nonisolated struct SoundDecoder: Sendable {
     private var syncA: [Double] = []
     private var syncB: [Double] = []
 
-    private var peakStarts: [Int] = []
-    private var peakScores: [Double] = []
+    private var peaks: [(start: Int, score: Double)] = []
     private var bestScore = 0.0
     private var peakHopsRemaining = 0
     private var ignorePeaksUntil = -1
@@ -41,7 +40,7 @@ nonisolated struct SoundDecoder: Sendable {
     private var activePreambleEndStart = -1
     private var expectedPayloadLength = -1
 
-    init(inputSampleRate: Int = targetSampleRate) {
+    init(inputSampleRate: Int) {
         self.inputSampleRate = inputSampleRate
         samples.reserveCapacity(32_768)
         syncA.reserveCapacity(Self.syncHistory + 16)
@@ -81,11 +80,14 @@ nonisolated struct SoundDecoder: Sendable {
         expectedPayloadLength = -1
         syncA.removeAll(keepingCapacity: true)
         syncB.removeAll(keepingCapacity: true)
-        peakStarts.removeAll(keepingCapacity: true)
-        peakScores.removeAll(keepingCapacity: true)
-        bestScore = 0
+        clearPeaks()
         peakHopsRemaining = 0
         nextHopSample = max(sampleBase, failedAt - 5 * Self.symbolSamples)
+    }
+
+    private mutating func clearPeaks() {
+        peaks.removeAll(keepingCapacity: true)
+        bestScore = 0
     }
 
     private mutating func updateLevel(_ chunk: [Float]) {
@@ -150,34 +152,30 @@ nonisolated struct SoundDecoder: Sendable {
 
             if strong >= 5 && score > 0.9 && globalStart > ignorePeaksUntil {
                 if peakHopsRemaining == 0 {
-                    peakStarts.removeAll(keepingCapacity: true)
-                    peakScores.removeAll(keepingCapacity: true)
+                    clearPeaks()
                     bestScore = score
                     peakHopsRemaining = Self.hopsPerSymbol
                 } else if score > bestScore {
                     bestScore = score
                     peakHopsRemaining = Self.hopsPerSymbol
                 }
-                peakStarts.append(globalStart)
-                peakScores.append(score)
+                peaks.append((globalStart, score))
             }
         }
 
         if peakHopsRemaining > 0 {
             peakHopsRemaining -= 1
-            if peakHopsRemaining == 0, !peakStarts.isEmpty {
+            if peakHopsRemaining == 0, !peaks.isEmpty {
                 let cutoff = bestScore * 0.92
                 var firstStart = -1
                 var lastStart = -1
-                for i in 0..<peakStarts.count where peakScores[i] >= cutoff {
-                    if firstStart < 0 { firstStart = peakStarts[i] }
-                    lastStart = peakStarts[i]
+                for peak in peaks where peak.score >= cutoff {
+                    if firstStart < 0 { firstStart = peak.start }
+                    lastStart = peak.start
                 }
                 activePreambleEndStart = Int((Double(firstStart + lastStart) / 2.0).rounded())
                 expectedPayloadLength = -1
-                peakStarts.removeAll(keepingCapacity: true)
-                peakScores.removeAll(keepingCapacity: true)
-                bestScore = 0
+                clearPeaks()
             }
         }
     }
@@ -189,39 +187,34 @@ nonisolated struct SoundDecoder: Sendable {
     }
 
     private mutating func tryDecodeActive() -> DecodeOutcome {
-        let haveUntil = sampleBase + samples.count
-
         if expectedPayloadLength < 0 {
-            if haveUntil < activePreambleEndStart + SoundFrame.headerBytes * Self.symbolSamples + Self.fftSize {
-                return .waiting
-            }
-            var headerRaw = Array(repeating: UInt8(0), count: SoundFrame.headerBytes)
-            for i in 0..<SoundFrame.headerBytes {
-                headerRaw[i] = decodeSymbol(
-                    at: activePreambleEndStart + (i + 1) * Self.symbolSamples, byteIndex: i
-                )
-            }
+            guard let headerRaw = decodeBytes(from: 0, count: SoundFrame.headerBytes) else { return .waiting }
             guard let length = SoundFrame.decodeHeader(headerRaw) else { return .failed }
             expectedPayloadLength = length
         }
 
         let payloadLength = expectedPayloadLength
-        let bodyLen = SoundFrame.bodyLength(for: payloadLength)
-        if haveUntil < activePreambleEndStart + (SoundFrame.headerBytes + bodyLen) * Self.symbolSamples + Self.fftSize {
-            return .waiting
-        }
+        guard let bodyRaw = decodeBytes(
+            from: SoundFrame.headerBytes, count: SoundFrame.bodyLength(for: payloadLength)
+        ) else { return .waiting }
 
-        var bodyRaw = Array(repeating: UInt8(0), count: bodyLen)
-        for i in 0..<bodyLen {
-            bodyRaw[i] = decodeSymbol(
-                at: activePreambleEndStart + (SoundFrame.headerBytes + 1 + i) * Self.symbolSamples,
-                byteIndex: SoundFrame.headerBytes + i
-            )
-        }
         guard let payload = SoundFrame.decodeBody(bodyRaw, payloadLength: payloadLength),
             let invitation = ScannedInvitation(soundBytes: payload)
         else { return .failed }
         return .decoded(invitation)
+    }
+
+    private mutating func decodeBytes(from byteOffset: Int, count: Int) -> [UInt8]? {
+        let haveUntil = sampleBase + samples.count
+        guard haveUntil >= activePreambleEndStart + (byteOffset + count) * Self.symbolSamples + Self.fftSize else {
+            return nil
+        }
+        return (0..<count).map { i in
+            decodeSymbol(
+                at: activePreambleEndStart + (byteOffset + i + 1) * Self.symbolSamples,
+                byteIndex: byteOffset + i
+            )
+        }
     }
 
     private mutating func decodeSymbol(at globalWindowStart: Int, byteIndex: Int) -> UInt8 {

@@ -3,8 +3,6 @@ import SecureShell
 
 /// What the QR code or pairing sound of a waiting machine carries. `pair/PROTOCOL.md` describes both.
 nonisolated struct ScannedInvitation: Sendable {
-    private static let alphabet = Array("0123456789ABCDEFGHJKMNPQRSTVWXYZ")
-
     let code: PairingCode
     let username: String
     let port: Int
@@ -16,7 +14,7 @@ nonisolated struct ScannedInvitation: Sendable {
         let parts = text.split(separator: "/", omittingEmptySubsequences: false)
             .map { $0.removingPercentEncoding ?? "" }
         guard parts.count >= 4, parts[0] == "shoji-pair:1", let code = PairingCode(typed: parts[1]),
-            let port = Int(parts[3]), (1...65535).contains(port), !parts[2...].contains("")
+            let port = Int(parts[3]), ServerAddress.validPorts.contains(port), !parts[2...].contains("")
         else { return nil }
         self.code = code
         self.username = parts[2]
@@ -31,19 +29,7 @@ nonisolated struct ScannedInvitation: Sendable {
         guard (flags >> 4) == 1, (flags & 0x0e) == 0 else { return nil }
         let hasCustomPort = (flags & 0x01) != 0
 
-        var bits = 0
-        var count = 0
-        var codeText = ""
-        codeText.reserveCapacity(10)
-        for index in 1...7 {
-            bits = (bits << 8) | Int(bytes[index])
-            count += 8
-            while count >= 5, codeText.count < 10 {
-                count -= 5
-                codeText.append(Self.alphabet[(bits >> count) & 0x1f])
-            }
-        }
-        guard (bits & 0x3f) == 0, let code = PairingCode(typed: codeText) else { return nil }
+        guard let code = PairingCode(soundBytes: bytes[1...7]) else { return nil }
 
         var offset = 8
         let port: Int
@@ -51,19 +37,15 @@ nonisolated struct ScannedInvitation: Sendable {
             guard offset + 2 <= bytes.count else { return nil }
             port = (Int(bytes[offset]) << 8) | Int(bytes[offset + 1])
             offset += 2
-            guard (1...65535).contains(port) else { return nil }
+            guard ServerAddress.validPorts.contains(port) else { return nil }
         } else {
-            port = 22
+            port = ServerAddress.defaultPort
         }
 
         guard offset < bytes.count else { return nil }
         let userLength = Int(bytes[offset])
         offset += 1
-        guard userLength > 0, offset + userLength <= bytes.count,
-            let username = String(bytes: bytes[offset..<(offset + userLength)], encoding: .utf8),
-            !username.isEmpty, !username.contains(where: \.isWhitespace)
-        else { return nil }
-        offset += userLength
+        guard let username = Self.readToken(length: userLength, from: bytes, offset: &offset) else { return nil }
 
         var servers: [ServerAddress] = []
         while offset < bytes.count {
@@ -75,11 +57,7 @@ nonisolated struct ScannedInvitation: Sendable {
                 host = "\(bytes[offset]).\(bytes[offset + 1]).\(bytes[offset + 2]).\(bytes[offset + 3])"
                 offset += 4
             } else {
-                guard offset + tag <= bytes.count,
-                    let text = String(bytes: bytes[offset..<(offset + tag)], encoding: .utf8),
-                    !text.isEmpty, !text.contains(where: \.isWhitespace)
-                else { return nil }
-                offset += tag
+                guard let text = Self.readToken(length: tag, from: bytes, offset: &offset) else { return nil }
                 host = text
             }
             servers.append(ServerAddress(host: host, port: port))
@@ -91,11 +69,21 @@ nonisolated struct ScannedInvitation: Sendable {
         self.servers = servers
     }
 
+    private static func readToken(length: Int, from bytes: [UInt8], offset: inout Int) -> String? {
+        guard length > 0, offset + length <= bytes.count,
+            let text = String(bytes: bytes[offset..<(offset + length)], encoding: .utf8),
+            !text.contains(where: \.isWhitespace)
+        else { return nil }
+        offset += length
+        return text
+    }
+
     /// The first server, written the way the machine shows it.
     var bestServer: String? {
         servers.first.map { server in
-            let host = server.host.contains(":") && port != 22 ? "[\(server.host)]" : server.host
-            return port == 22 ? "\(username)@\(host)" : "\(username)@\(host):\(port)"
+            let isDefaultPort = port == ServerAddress.defaultPort
+            let host = server.host.contains(":") && !isDefaultPort ? "[\(server.host)]" : server.host
+            return isDefaultPort ? "\(username)@\(host)" : "\(username)@\(host):\(port)"
         }
     }
 }

@@ -13,12 +13,37 @@ struct SecureConnection: Sendable {
     /// The only identity to accept. With any other, or with `nil`, nothing is sent to sign in.
     let trusted: ServerIdentity?
 
-    /// Connects, signs in, and starts what `purpose` asks for. The caller closes it through `monitor`.
-    func open(_ purpose: SessionStarter.Purpose, monitor: ConnectionMonitor) async throws -> Session {
-        let deadline = Task {
-            try await Task.sleep(for: .seconds(20))
-            monitor.timeOut()
+    /// Connects, signs in, runs `body` with the open session, and closes it when done or cancelled.
+    func run<Result: Sendable>(
+        _ purpose: SessionStarter.Purpose,
+        timeout: Duration? = nil,
+        _ body: (Session, ConnectionMonitor) async throws -> Result
+    ) async throws -> Result {
+        let monitor = ConnectionMonitor()
+        let deadline = timeout.map { monitor.scheduleTimeout(after: $0) }
+        defer {
+            deadline?.cancel()
+            monitor.close()
         }
+        let result: Result
+        do {
+            result = try await withTaskCancellationHandler {
+                let session = try await open(purpose, monitor: monitor)
+                return try await body(session, monitor)
+            } onCancel: {
+                monitor.close()
+            }
+        } catch {
+            try Task.checkCancellation()
+            throw monitor.problem ?? ShellProblem(error)
+        }
+        try Task.checkCancellation()
+        return result
+    }
+
+    /// Connects, signs in, and starts what `purpose` asks for. The caller closes it through `monitor`.
+    private func open(_ purpose: SessionStarter.Purpose, monitor: ConnectionMonitor) async throws -> Session {
+        let deadline = monitor.scheduleTimeout(after: .seconds(20))
         defer { deadline.cancel() }
 
         let tcp = NWProtocolTCP.Options()

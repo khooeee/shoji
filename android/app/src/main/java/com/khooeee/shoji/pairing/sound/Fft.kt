@@ -5,14 +5,14 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /** Reusable radix-2 FFT with a Hann window for tone detection. */
-class Fft(val size: Int = 1024) {
-    private val hann = DoubleArray(size) { 0.5 * (1.0 - cos(2.0 * PI * it / size)) }
-    private val re = DoubleArray(size)
-    private val im = DoubleArray(size)
-
+class Fft(private val size: Int) {
     init {
         require(size > 0 && (size and (size - 1)) == 0) { "FFT size must be a power of two." }
     }
+
+    private val hann = DoubleArray(size) { 0.5 * (1.0 - cos(2.0 * PI * it / size)) }
+    private val re = DoubleArray(size)
+    private val im = DoubleArray(size)
 
     /** Writes squared magnitudes for bins 0..size/2-1 into [out]. */
     fun powerSpectrum(samples: FloatArray, start: Int, out: DoubleArray) {

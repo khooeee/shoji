@@ -4,7 +4,6 @@ import java.io.IOException
 import java.security.KeyPair
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
-import net.schmizz.sshj.SSHClient
 
 /** Signs in to a server with a key, runs one command without a terminal, and gives what it prints. */
 class RemoteCommand(
@@ -15,11 +14,7 @@ class RemoteCommand(
 ) {
     /** Accepts only the server [check] lets through. Throws whatever sshj does. */
     suspend fun output(command: String, check: ServerKeyCheck): String = runInterruptible(Dispatchers.IO) {
-        val ssh = SSHClient().apply {
-            connectTimeout = CONNECT_TIMEOUT_MS
-            timeout = SILENCE_TIMEOUT_MS
-            addHostKeyVerifier(check)
-        }
+        val ssh = createSshClient(check, socketTimeoutMs = SILENCE_TIMEOUT_MS)
         try {
             ssh.connect(host, port)
             ssh.auth(username, StoredKeyLogin(key))
@@ -46,7 +41,6 @@ class RemoteCommand(
     }
 
     private companion object {
-        const val CONNECT_TIMEOUT_MS = 15_000
         const val SILENCE_TIMEOUT_MS = 30_000
         const val MAX_OUTPUT_BYTES = 65_536
     }
